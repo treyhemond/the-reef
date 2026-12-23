@@ -5,17 +5,19 @@ import { alive, newId, inGrace, goMissing, canGoMissing } from './sim.mjs';
 import { EVENTS, helpWith } from './events.mjs';
 import { nestOf, notInTheMood } from './breeding.mjs';
 import { byId } from './bonds.mjs';
+import { note, isUnlocked, shellsFor, dig, cork, guideView } from './guide.mjs';
 import { HOUR, DAY, GameError, clamp, roll, between, pick, dayKey, nextMidnight, countWord } from './util.mjs';
 import {
   LIMITS, PLANTS, DECOR, MISCHIEF, validGenes, cleanText, bodyOf, article,
 } from '../public/js/shared/parts.js';
+import { PRIZES } from '../public/js/shared/finds.js';
 
 export const nameKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
 
 export function today(player, now) {
   const date = dayKey(now);
   if (player.day?.date !== date) player.day = { date, used: 0, release: 0, mischief: 0, breed: 0, help: 0 };
-  player.day.breed ??= 0; player.day.help ??= 0;
+  player.day.breed ??= 0; player.day.help ??= 0; player.day.bottle ??= 0; player.day.shells ??= [];
   return player.day;
 }
 
@@ -57,7 +59,8 @@ const ACTIONS = {
     s.totals.released++;
     day.release++;
     say(s, now, 'release', { c, player, x: bodyOf(genes).noun, actor: player.id });
-    return { creature: c.id, message: `${name} is in the water. Good luck to it.` };
+    const first = note(s, c, now);
+    return { creature: c.id, message: `${name} is in the water. ${first ? `The reef’s first ${bodyOf(genes).noun}. It’s in the field guide.` : 'Good luck to it.'}` };
   },
 
   feed(s, player, now) {
@@ -91,8 +94,9 @@ const ACTIONS = {
   },
 
   decorate(s, player, now, input) {
-    const kind = DECOR.find((d) => d.id === input.kind);
+    const kind = [...DECOR, ...PRIZES].find((d) => d.id === input.kind);
     if (!kind) throw new GameError('bad-kind', 'We don’t stock that.');
+    if (PRIZES.includes(kind) && !isUnlocked(s, kind)) throw new GameError('locked', 'Not yet. The field guide has gaps in it.');
     const mine = s.decor.filter((d) => d.owner === player.id);
     const swap = mine.length >= B.maxDecorPerPlayer;
     if (swap) s.decor = s.decor.filter((d) => d !== mine[0]);
@@ -194,9 +198,16 @@ export function christen(s, player, now, input) {
   if (!c.unnamed) { if (c.name === name) return { message: `${name} it is.` }; throw new GameError('named', 'It already has a name. It has just learned it.', 409); }
   const old = c.name;
   c.name = name; c.plaque = cleanText(input.plaque, LIMITS.plaque); delete c.unnamed;
+  for (const page of Object.values(s.guide)) if (page.id === c.id) page.name = name;
   if (name !== old) say(s, now, 'christened', { c, player, x: old, actor: player.id });
   return { message: `${name} it is.` };
 }
+
+/** Free, daily, and neither costs an action: dig something up, or send a message. */
+export const FREE = {
+  dig: (s, player, now, input) => dig(s, player, today(player, now), now, input),
+  bottle: (s, player, now, input) => cork(s, player, today(player, now), now, input),
+};
 
 /** Record a visit and work out what this player missed. */
 export function visit(s, player, now) {
@@ -224,7 +235,7 @@ export function viewFor(s, player, now, { preview = false } = {}) {
       releasesLeft: Math.max(0, releaseLimit(player, now) - day.release), mischiefLeft: Math.max(0, B.mischiefPerDay - day.mischief),
       breedsLeft: Math.max(0, B.breedsPerDay - (day.breed ?? 0)), helpsLeft: Math.max(0, B.helpsPerDay - (day.help ?? 0)),
       creatures: holding(s, player), maxCreatures: B.maxCreaturesPerPlayer,
-      resetAt: nextMidnight(now),
+      resetAt: nextMidnight(now), shells: shellsFor(s, player, now), shellsHad: player.shells ?? {}, bottlesLeft: Math.max(0, B.bottlesPerDay - (day.bottle ?? 0)),
     },
     murk: r(s.murk), openedAt: s.born, totals: s.totals,
     players: Object.values(s.players).map(({ id, name }) => ({ id, name })),
@@ -240,6 +251,8 @@ export function viewFor(s, player, now, { preview = false } = {}) {
     plants: s.plants.map(({ id, kind, owner, x, z, at }) => ({ id, kind, owner, x, z, at })),
     decor: s.decor.map(({ id, kind, owner, x, z, at }) => ({ id, kind, owner, x, z, at })),
     graves: s.graves,
+    guide: guideView(s), bottles: s.bottles.map(({ id, by, at, text, x }) => ({ id, by, at, text, x })),
+    visitor: s.visitor && { id: s.visitor.id, kind: s.visitor.kind, endsAt: s.visitor.endsAt, seen: s.visitor.seen },
     records: Object.entries(s.records).map(([key, h]) => { const c = byId(s, h.id); return { key, id: h.id, value: h.value, text: c ? fullName(s, c) : h.text, genes: h.genes, here: !!c }; }),
     log: s.log.slice(-120).map(({ seq, t, kind, text, who }) => ({ seq, t, kind, text, who })),
   };

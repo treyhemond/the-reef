@@ -39,6 +39,7 @@ export function world({ live = false, start = Date.UTC(2026, 5, 10, 16) } = {}) 
       reef: (rev = -1) => call('GET', `reef?rev=${rev}`, undefined, h),
       act: (type, x = {}) => call('POST', 'act', { actId: `act-${n++}-zzzz`, type, ...x }, h),
       release: (name, over = {}) => call('POST', 'act', { actId: `act-${n++}-zzzz`, type: 'release', name, plaque: 'A thing.', genes: randomGenes(Math.random, 'grazer'), ...over }, h),
+      free: (type, x = {}) => call('POST', 'free', { type, ...x }, h),
       lab: (body) => call('POST', 'lab', body, h),
     };
   };

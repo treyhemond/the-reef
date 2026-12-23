@@ -269,6 +269,31 @@ export const LINES = {
     '{c} has become the {x} on file. It’s a thin file.',
     'The record book has been updated. {c}, {x}. The ink ran immediately.',
   ],
+  // ---- The field guide, bottles and giants ----
+  prize: [
+    'The field guide is filling up. The county has sent {x}, as a reward or a mistake. Anyone can install it.',
+    'Enough of the field guide is done that {x} has been unlocked. It had been in storage. It smells like storage.',
+  ],
+  shell: [
+    '{p} dug up {x}, the reef’s first. It has been washed and put on a shelf.',
+    '{p} found {x} in the sand. Nobody had one until now. Several are pretending they did.',
+    '{p} went through the sand and came back with {x}. A first. The sand is filing a complaint.',
+  ],
+  bottle: [
+    '{p} dropped a bottle in the water. There’s a note in it, so it’s not littering.',
+    '{p} sent a message in a bottle. The mail here has always been like this.',
+    'There’s a bottle from {p} floating around. The animals can’t read, so it’s probably for you.',
+  ],
+  visitor: [
+    'A {x} is passing through. Everyone has gone very quiet and very small.',
+    'Something enormous has turned up. It’s a {x}. It’s only here for a day or so.',
+    'A {x} has wandered in and is blocking most of the light. It won’t be staying.',
+  ],
+  sighted: [
+    '{p} saw {x}. There is a photo. It’s mostly thumb.',
+    '{p} spotted {x} and pointed at it, alone, in a room.',
+    '{p} was there for {x}. It will come up at dinner.',
+  ],
   empty: ['A quiet stretch. The reef contained water.'],
   flavour: [
     '{c} stared at a rock for six hours. The rock won.',

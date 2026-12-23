@@ -151,6 +151,19 @@ details .small { margin-bottom: 10px; }
 .pair { display: grid; justify-items: center; border-radius: 16px; background: #174450; padding: 8px; }
 .pair canvas { width: 180px; max-width: 100%; } .event .pair canvas { width: 104px; } .shrine canvas { width: 170px; }
 
+/* ---- The field guide ---- */
+.tally { display: flex; gap: 3px; }
+.tally i { flex: 1; height: 8px; border-radius: 4px; background: #3a565c; }
+.tally i.on { background: var(--citrus); }
+.tally i.mark { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--soft); }
+.opt.unknown { cursor: default; color: var(--soft); }
+.opt.unknown canvas { filter: brightness(0) invert(.42) sepia(.3) hue-rotate(140deg); opacity: .5; }
+.first { color: var(--citrus) !important; }
+.entry .pair canvas { width: auto; }
+.letter blockquote { font-size: 20px; padding: 18px; border-radius: 14px; background: #efe3c2; color: #2a2116; }
+.deeds .plain[disabled] { color: var(--soft); opacity: .6; cursor: default; }
+.seg button { font-size: clamp(15px, 4.4vw, 18px); padding: 4px 2px; }
+
 /* ---- Choosing an animal ---- */
 dialog.maker { max-height: 94dvh; height: 94dvh; }
 .maker .head { position: absolute; inset: 0 0 auto; z-index: 2; padding: 10px 8px 0 18px; pointer-events: none; }

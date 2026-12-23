@@ -1,7 +1,9 @@
 // The shared tank: a paper-cut stretch of Florida underwater, 900 units tall. Desktops see
 // all of it; phones pan. Touching it does things, but only on your own screen.
 import { INK, boxOf, sprite, wave, PLANT_ART, DECOR_ART, drawTombstone, drawStone, drawEgg, itemSprite, itemBox } from './art.js';
-import { bodyOf, conditionOf } from './shared/parts.js';
+import { VISITOR_ART, visitorSprite, visitorBox, PRIZE_ART, SHELL_ART, drawBottle } from './finds-art.js';
+import { bodyOf, conditionOf, dietOf } from './shared/parts.js';
+import { VISITORS } from './shared/finds.js';
 import { LIGHT, lightAt, hourAt } from './light.js';
 
 const H = 900, WIDE = 1600, TAU = Math.PI * 2, PANEL = 440; // PANEL: the side sheet on desktops
@@ -13,10 +15,12 @@ const lookSize = (size) => 0.27 + 0.66 * size;
 // How long each response to being petted lasts, and how much each kind bends as it swims.
 const ACTS = { roll: 1.3, dart: 0.5, spin: 1.1, glow: 1.6, hop: 0.8, hide: 1.5, puff: 2.2, snap: 0.45, ink: 0.6, flip: 1.1 };
 const SWAY = { moray: 17, gar: 7, alligator: 10, manatee: 6, dolphin: 8, bonnethead: 12, greenturtle: 4, softshell: 4, burrfish: 5, shrimp: 4, stingray: 9 };
+// Who keeps which hours. Everyone else sleeps at night, except the jelly, which has nothing to sleep with.
+const NIGHT_OWLS = new Set(['octopus', 'moray', 'lobster', 'shrimp', 'alligator']);
 const itemSize = (z) => 0.72 + z * 0.42;
 const paper = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return [c, c.getContext('2d')]; };
 
-export function createScene(canvas, { onTap = () => {} } = {}) {
+export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const swimmers = new Map(), items = new Map(), pellets = [], bubbles = [], dust = [];
   let W = WIDE, vw = 1, vh = 1, dpr = 1, dprCap = 2, k = 1, visTop = 0, cam = 0, camGoal = null, camRate = 5, slide = 0;
@@ -26,6 +30,7 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
   let Z = 1, ox = 0, oy = 0, unzoom = false; // pinch zoom, and how far into the zoomed picture we are looking
   let feedTo = null, lure = null, held = null; // where fingers are, and what they're up to
   const sparks = [], rings = [], inks = [];
+  let giant = null, shells = [], bottles = [], treat = null; // a passing giant, what's in the sand, what's afloat, and the thing just dug up
 
   // ---- Painting the parts that never move -------------------------------
   const layer = (w) => { const [c, x] = paper(w * k * dpr, vh * dpr); x.scale(k * dpr, k * dpr); x.translate(0, -visTop); return [c, x]; };
@@ -90,6 +95,7 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     visTop = H - vh / k;
     canvas.width = Math.round(vw * dpr); canvas.height = Math.round(vh * dpr);
     if (!keepSprites) for (const s of swimmers.values()) s.img = null;
+    if (giant) giant.img = null;
     repaint(); cam = clamp(cam, 0, maxCam()); steady(); redraw();
   }
   function repaint() { itemCache = new Map(); slime = null; wipe = null; paintFar(); paintNear(); }
@@ -120,7 +126,7 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
       const move = bodyOf(c.genes).move, z = hash(c.id + 'z');
       let s = swimmers.get(c.id);
       if (!s) {
-        s = { id: c.id, move, z, x: 90 + hash(c.id) * (W - 180), y: move === 'crawl' ? groundY(z) - 30 : visTop + 190 + hash(c.id + 'y') * (lowest() - visTop - 190), vx: 0, vy: 0, face: hash(c.id + 'f') > 0.5 ? 1 : -1, turn: 0, phase: hash(c.id + 'p') * TAU, rest: 0, wait: 0, wiggle: 0, gulp: 0, blinkAt: 2 + hash(c.id + 'b') * 4 };
+        s = { id: c.id, move, z, x: 90 + hash(c.id) * (W - 180), y: move === 'crawl' ? groundY(z) - 30 : visTop + 190 + hash(c.id + 'y') * (lowest() - visTop - 190), vx: 0, vy: 0, face: hash(c.id + 'f') > 0.5 ? 1 : -1, turn: 0, phase: hash(c.id + 'p') * TAU, rest: 0, wait: 0, wiggle: 0, gulp: 0, blinkAt: 2 + hash(c.id + 'b') * 4, phase0: hash(c.id + 'p') };
         s.turn = s.face; swimmers.set(c.id, s); aim(s, c);
       }
       if (s.key !== spriteKey(c)) s.img = null;
@@ -132,7 +138,7 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     const before = new Set(items.keys()); items.clear();
     const put = (it) => { items.set(it.id, it); if (!first && !reduced && was?.me && !before.has(it.id)) { it.born = clock; for (let i = 0; i < 9; i++) dust.push({ x: it.x * W + (i - 4) * 13, y: groundY(it.z) + 6, vx: (i - 4) * 26, vy: -30 - hash(it.id + i) * 60, r: 5 + hash(i + it.id) * 7, t: 0 }); } };
     for (const p of next.plants) put({ ...p, art: PLANT_ART[p.kind], sway: true });
-    for (const d of next.decor) put({ ...d, art: DECOR_ART[d.kind] ?? drawStone });
+    for (const d of next.decor) put({ ...d, art: DECOR_ART[d.kind] ?? PRIZE_ART[d.kind] ?? drawStone });
     const e = next.event, old = was?.event;
     if (e?.kind === 'egg') { const done = e.done / e.need; put({ id: 'egg', egg: true, kind: `egg${e.done}`, x: e.x, z: 0.62, done, art: (c) => drawEgg(c, done) }); if (old?.id === e.id && e.done > old.done) { eggShake = 1.4; puff(e.x * W, groundY(0.62) - 60, 10); } }
     for (const g of next.graves.slice(0, 5)) if (next.now - g.diedAt < 6 * 864e5) put({ id: 'rip' + g.id, grave: g, kind: 'rip', x: 0.1 + hash(g.id + 'rip') * 0.8, z: 0.04, art: drawTombstone });
@@ -141,6 +147,11 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     const loose = [...items.values()].filter((i) => !i.egg && !i.grave).sort((a, b) => hash(a.id + 'tie') - hash(b.id + 'tie')), had = old?.kind === 'storm' ? Math.ceil(loose.length * old.done / old.need) : 0;
     loose.slice(0, Math.ceil(loose.length * Math.min(1, tied))).forEach((it, i) => { it.rope = i >= had && !reduced ? clock : -9; });
     if (old?.kind === 'bloom' && (e?.id !== old.id || e.done > old.done)) { if (!reduced) wipe = { from: slime ?? paintSlime(old.done / old.need), t: 0 }; slime = null; }
+    // What's here that isn't a resident
+    shells = (next.me?.shells ?? []).map((q) => ({ ...q, wink: hash(q.id) * 5 }));
+    bottles = (next.bottles ?? []).map((b) => ({ ...b, sway: hash(b.id) * TAU }));
+    const v = next.visitor;
+    if (!v) giant = null; else if (giant?.id !== v.id) { const kind = VISITORS.find((o) => o.id === v.kind); giant = { id: v.id, kind: v.kind, long: kind.long, y: 300 + hash(v.id) * 90, from: clock - (first ? 9 : 0), img: null }; }
     if (first) cam = maxCam() / 2;
     redraw();
   }
@@ -152,7 +163,19 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
       const scale = Math.min(3, k * dpr * s.look * 1.1 * Math.min(2, sharp));
       s.img = sprite(s.c.genes, scale, { hat: s.c.hat }); s.shut = sprite(s.c.genes, scale, { hat: s.c.hat, blink: true }); s.key = spriteKey(s.c);
     }
+    if (s.asleep) return s.shut;
     return clock % 7 > s.blinkAt && clock % 7 < s.blinkAt + 0.13 ? s.shut : s.img;
+  }
+  /** Off duty: at night, or by day for the ones who work nights. Hungry, rattled or just-poked animals stay up. */
+  const sleepy = (s, c) => reef?.me && s.id !== focusId && c.genes.species !== 'jelly' && !c.seeing && clock > (s.upUntil ?? 0) && c.stress < 50 && c.hunger < 60 && gale() < 0.2
+    && (lightName === 'night') !== NIGHT_OWLS.has(c.genes.species) && hash(`${s.id}nap${Math.floor((clock + s.phase0 * 40) / 80)}`) < 0.55;
+  const wakeUp = (s, secs = 45) => { s.upUntil = clock + secs; s.asleep = false; };
+  /** A hungry hunter picks somebody to follow. All show: who really gets eaten is decided elsewhere. */
+  function stalk(s, c) {
+    if (dietOf(c.genes) !== 'hunter' || s.move !== 'swim' || c.hunger < 35 || Math.random() > 0.1 + c.hunger / 200) return false;
+    const menu = [...swimmers.values()].filter((o) => o !== s && o.move !== 'crawl' && o.c.size < c.size * 0.85 && o.id !== c.friend && !o.c.seeing && o.id !== focusId && Math.abs(o.x - s.x) < 700);
+    if (!menu.length) return false;
+    s.prey = { id: (menu.find((o) => o.id === c.grudge?.id) ?? menu[Math.floor(Math.random() * menu.length)]).id, until: clock + 5 + Math.random() * 5 }; s.rest = 0; return true;
   }
   function aim(s, c) {
     const mood = conditionOf(c).mood, r = Math.random;
@@ -160,8 +183,13 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
       const left = hash([c.id, c.seeing].sort().join()) < 0.5, side = c.id < c.seeing ? -1 : 1;
       s.tx = (left ? 330 : W - 310) + side * 62 + (r() - 0.5) * 26; s.ty = s.move === 'crawl' ? groundY(s.z) - 30 : 610 + (r() - 0.5) * 40; s.rest = 3 + r() * 4; return;
     }
+    s.pal = null; s.prey = null; s.asleep = false;
+    if (sleepy(s, c)) { s.dozing = true; s.rest = 14 + r() * 16; s.tx = clamp(s.x + (r() - 0.5) * 240, 90, W - 90); s.ty = s.move === 'crawl' ? groundY(s.z) - 30 : Math.min(lowest(), 640) - hash(s.id + 'bed') * 70; return; }
+    s.dozing = false;
+    if (stalk(s, c)) return;
     const pal = c.friend && swimmers.get(c.friend); // friends drift back to each other
-    if (pal && pal.c.status === 'alive' && r() < 0.6) { s.tx = clamp(pal.x + (r() < 0.5 ? -1 : 1) * (90 + r() * 40), 70, W - 70); s.ty = s.move === 'crawl' ? groundY(s.z) - 30 : clamp(pal.y + (r() - 0.5) * 70, visTop + 150, lowest()); s.rest = 1 + r() * 3; return; }
+    if (pal && !pal.dozing && s.move === 'swim' && pal.move === 'swim' && s.id > pal.id && r() < 0.7) { s.pal = { id: pal.id, until: clock + 10 + r() * 14, side: r() < 0.5 ? -1 : 1 }; s.rest = 0; return; } // and one of them always leads
+    if (pal && (s.move !== 'swim' || pal.move !== 'swim') && r() < 0.6) { s.tx = clamp(pal.x + (r() < 0.5 ? -1 : 1) * (90 + r() * 40), 70, W - 70); s.ty = s.move === 'crawl' ? groundY(s.z) - 30 : clamp(pal.y + (r() - 0.5) * 70, visTop + 150, lowest()); s.rest = 1 + r() * 3; return; }
     s.tx = clamp(s.x + (r() - 0.5) * 900, 90, W - 90);
     if (s.move === 'crawl') { s.tx = clamp(s.x + (r() - 0.5) * 420, 70, W - 70); s.ty = groundY(s.z) - 30; s.rest = 1 + r() * 5; return; }
     const deep = lowest();
@@ -184,14 +212,24 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     const called = lure && !s.shy && c.stress < 50 && !c.seeing && Math.hypot(lure[0] - s.x, (lure[1] - s.y) * (s.move === 'crawl' ? 0.3 : 1)) < 520;
     if (called) { const a = hash(s.id + 'q') * TAU, r = 60 + hash(s.id + 'r') * 70; s.tx = clamp(lure[0] + Math.cos(a) * r, 40, W - 40); s.ty = s.move === 'crawl' ? groundY(s.z) - 30 : clamp(lure[1] + Math.sin(a) * r * 0.7, visTop + 70, 740); s.wait = 0; }
     const snack = pellets.length && s.eats && pellets.reduce((b, p) => (!b || Math.abs(p.x - s.x) + Math.abs(p.y - s.y) < Math.abs(b.x - s.x) + Math.abs(b.y - s.y) ? p : b), null);
-    if (snack && s.move !== 'crawl') { s.tx = snack.x; s.ty = snack.y; s.wait = 0; if (Math.hypot(snack.x - s.x, snack.y - s.y) < 46) { pellets.splice(pellets.indexOf(snack), 1); s.wiggle = 0.6; s.gulp = 0.35; } }
+    if (snack && s.move !== 'crawl') { s.tx = snack.x; s.ty = snack.y; s.wait = 0; if (Math.hypot(snack.x - s.x, snack.y - s.y) < 46) { pellets.splice(pellets.indexOf(snack), 1); onNoise('eat', c); s.wiggle = 0.6; s.gulp = 0.35; } }
+    if (snack || called) { wakeUp(s); s.prey = s.pal = null; }
+    if (s.asleep && (s.shy || clock < (s.upUntil ?? 0))) { s.asleep = s.dozing = false; s.wait = 0; }
+    const foe = c.grudge && !s.shy && !s.asleep && !snack && !called && !c.seeing && swimmers.get(c.grudge.id);
+    if (foe && s.move !== 'crawl' && clock > (s.huffAt ?? 0) && Math.hypot(foe.x - s.x, foe.y - s.y) < 170) { s.huffAt = clock + 9; s.huff = 1.8; s.face = Math.sign(foe.x - s.x) || 1; s.tx = clamp(s.x - s.face * 380, 70, W - 70); s.ty = clamp(s.y + (Math.random() - 0.5) * 260, visTop + 130, lowest()); s.wait = 0; s.prey = s.pal = null; } // can't stand the sight of it
+    s.huff = Math.max(0, (s.huff ?? 0) - dt);
+    const pal = s.pal && swimmers.get(s.pal.id), prey = s.prey && swimmers.get(s.prey.id);
+    if (pal && clock < s.pal.until) { s.tx = clamp(pal.x - (pal.face || 1) * 70, 70, W - 70); s.ty = clamp(pal.y + s.pal.side * 74, visTop + 120, lowest()); s.wait = 0; } else if (s.pal) { s.pal = null; aim(s, c); }
+    if (prey && clock < s.prey.until) { const from = Math.sign(s.x - prey.x) || 1; s.tx = clamp(prey.x + from * 150, 60, W - 60); s.ty = clamp(prey.y + 24, visTop + 120, lowest()); s.wait = 0; }
+    else if (s.prey) { if (prey && Math.hypot(prey.x - s.x, prey.y - s.y) < 240) { s.wiggle = 0.9; s.tx = prey.x; s.ty = prey.y; wakeUp(prey, 20); prey.shy = 0.9; prey.wait = 0; prey.tx = clamp(prey.x + (Math.sign(prey.x - s.x) || 1) * 420, 60, W - 60); prey.ty = clamp(prey.y - 120, visTop + 120, lowest()); s.prey = null; } else aim(s, c); }
     if (s.wait > 0) { s.wait -= dt; s.vx *= 0.94; s.vy *= 0.94; } else {
       const dx = s.tx - s.x, dy = s.ty - s.y, d = Math.hypot(dx, dy);
-      if (d < 24 && !called) { s.wait = s.rest; aim(s, c); }
+      if (d < 24 && !called && !s.pal && !s.prey) { if (s.dozing && !s.asleep) { s.asleep = true; s.wait = s.rest; } else { s.wait = s.asleep ? 0 : s.rest; aim(s, c); } }
       let speed = s.move === 'crawl' ? 16 : s.move === 'float' ? 24 : 46;
       if (s.mood === 'dire') speed *= 0.4; else if (c.elder) speed *= 0.6; else if (c.stress >= 50) speed *= 2.2;
       if (c.seeing && d > 120) speed = s.move === 'crawl' ? 130 : 260; // eager
       if (called) speed = Math.min(s.move === 'crawl' ? 70 : 190, 20 + d * 1.6); if (s.shy) speed *= 3.4;
+      if (pal) speed = Math.min(150, 26 + d * 0.9); if (prey) speed = Math.min(84, 20 + d * 0.6); if (s.dozing) speed *= 0.6;
       if (snack) speed = 210; if (s.wiggle > 0.6) speed *= 3;
       s.vx = lerp(s.vx, dx / (d || 1) * speed, dt * 2); s.vy = lerp(s.vy, dy / (d || 1) * speed * (s.move === 'swim' ? 0.7 : 1), dt * 2);
     }
@@ -200,7 +238,7 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     s.x = clamp(s.x, -40, W + 40);
     if (Math.abs(s.vx) > 3) s.face = Math.sign(s.vx);
     s.turn = lerp(s.turn, s.face, Math.min(1, dt * 5));
-    s.phase += dt * (2.2 + Math.hypot(s.vx, s.vy) * 0.055 + (s.wiggle > 0 ? 10 : 0));
+    s.phase += dt * (s.asleep ? 0.8 : 2.2 + Math.hypot(s.vx, s.vy) * 0.055 + (s.wiggle > 0 ? 10 : 0));
   }
   const podium = (s) => [clamp(s.x, cam + (vw < 820 ? 90 : 140) / k, cam + (paneW() - (vw < 820 ? 90 : 140)) / k), cover ? visTop + (vh - cover) * 0.54 / k : s.move === 'crawl' ? s.y : clamp(s.y, visTop + 160, 600)];
   const onScreen = (x, w) => x > cam - w && x < cam + vw / k + w;
@@ -232,13 +270,13 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     } else {
       const tilt = clamp(s.vy / 160, -0.4, 0.4) * Math.sign(s.turn) + (s.mood === 'dire' ? 0.3 * Math.sign(s.turn) : 0);
       ctx.translate(s.x, s.y); ctx.rotate(tilt * Math.min(1, Math.abs(s.turn))); ctx.scale((s.turn || 0.01) * gulp, gulp);
-      wave(ctx, img, w, h, { phase: s.phase * 1.7, amp: moving * (SWAY[s.c.genes.species] ?? 8) * size, slices: (s.c.genes.species === 'moray' ? 3 : 0) + (fine ? 8 : 5) });
+      wave(ctx, img, w, h, { phase: s.phase * 1.7, amp: moving * (s.asleep ? 0.45 : 1) * (SWAY[s.c.genes.species] ?? 8) * size, slices: (s.c.genes.species === 'moray' ? 3 : 0) + (fine ? 8 : 5) });
     }
     ctx.restore();
   }
   /** Shown affection, it does the thing it does. */
   function react(s) {
-    if (s.act) return; const kind = bodyOf(s.c.genes).touch; s.act = { kind, t: 0 }; if (reduced) { s.act = null; return; }
+    wakeUp(s); onNoise('pet', s.c); if (s.act) return; const kind = bodyOf(s.c.genes).touch; s.act = { kind, t: 0 }; if (reduced) { s.act = null; return; }
     if (kind === 'ink') for (let i = 0; i < 9; i++) inks.push({ x: s.x - s.face * (20 + i * 7), y: s.y + (hash(clock + i) - 0.5) * 40, vx: -s.face * (20 + i * 9), vy: (hash(i + clock) - 0.5) * 30, r: 12 + hash('i' + i) * 14, t: 0 });
     if (kind === 'dart') s.wiggle = 1; else if (kind !== 'glow') s.wiggle = 0.4; puff(s.x, s.y - 20, 5);
     sparks.push({ x: s.x, y: s.y - 60 * s.look, heart: true, t: 0, r: 11 });
@@ -247,6 +285,12 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
   function drawMood(s) {
     if (s.id === focusId || !onScreen(s.x, 60)) return;
     const c = s.c, kind = s.mood === 'dire' ? 'dire' : c.stress >= 50 ? 'rattled' : s.mood === 'poor' ? 'ill' : s.mood === 'hungry' ? 'hungry' : null;
+    if (s.huff > 0) { ctx.strokeStyle = '#ff806a'; ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.globalAlpha = Math.min(1, s.huff * 2); const a = s.x, b = s.y - 66 * s.look; ctx.beginPath(); ctx.moveTo(a - 16, b); ctx.lineTo(a - 8, b - 14); ctx.lineTo(a, b); ctx.lineTo(a + 8, b - 14); ctx.lineTo(a + 16, b); ctx.stroke(); ctx.globalAlpha = 1; return; }
+    if (s.asleep && !kind) {
+      ctx.fillStyle = '#cfe6ea'; ctx.textAlign = 'center';
+      for (let i = 0; i < 3; i++) { const t = (clock * 0.28 + i / 3 + hash(s.id)) % 1; ctx.globalAlpha = Math.sin(t * Math.PI) * 0.75; ctx.font = `700 ${15 + t * 13}px "Barlow Condensed", sans-serif`; ctx.fillText('z', s.x + 24 * s.look + t * 26 + Math.sin(t * 6) * 5, s.y - 46 * s.look - t * 48); }
+      ctx.globalAlpha = 1; return;
+    }
     if (!kind) return;
     const cycle = (clock + s.phase * 0.02 + hash(s.id) * 9) % 9; if (!reduced && kind !== 'dire' && cycle > 4.5) return;
     const size = s.look * 1.1, pop = reduced || kind === 'dire' ? 1 : clamp(Math.min(cycle, 4.5 - cycle) * 6, 0, 1), x = s.x + 40 * size, y = s.y - 74 * size - 8, sway = reduced ? 0 : Math.sin(clock * 2 + s.phase * 0.1) * 0.05;
@@ -291,6 +335,46 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
       ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.fillStyle = '#e8553d'; for (const q of [-a, a]) { ctx.beginPath(); ctx.rect(q - 5 * size, -9 * size, 10 * size, 16 * size); ctx.fill(); ctx.stroke(); }
     }
     ctx.restore();
+  }
+
+  // ---- What turns up by itself ------------------------------------------
+  /** Where the giant is: back and forth, unhurried, going right off the edge each way before it turns round. */
+  function whereabouts() {
+    if (reduced) return [cam + vw / k / 2, giant.y, 1];
+    const run = W + giant.long * 1.5, t = ((clock - giant.from) * 34 + giant.long * 0.45) % (run * 2), out = t < run;
+    return [-giant.long * 0.75 + (out ? t : run * 2 - t), giant.y + Math.sin(clock * 0.21) * 34, out ? 1 : -1];
+  }
+  function drawGiant() {
+    if (!giant || !VISITOR_ART[giant.kind]) return;
+    const [x, y, face] = whereabouts(), size = giant.long / 300, w = visitorBox.w * size, h = visitorBox.h * size; if (!onScreen(x, w / 2)) return;
+    giant.img ??= visitorSprite(giant.kind, Math.min(4, size * k * Math.min(dpr, 1.5)));
+    shine(x, y, giant.long * 0.62, 0.2 + L.glow * 0.12, cool);
+    ctx.save(); ctx.globalAlpha = 0.9; ctx.translate(x, y); ctx.rotate(Math.cos(clock * 0.21) * 0.03 * face); ctx.scale(face, 1);
+    wave(ctx, giant.img, w, h, { phase: clock * 1.1, amp: reduced ? 0 : giant.long * (giant.kind === 'manta' || giant.kind === 'leatherback' ? 0.012 : 0.03), slices: 9 });
+    ctx.restore();
+  }
+  const shellAt = (q) => [q.x * W, groundY(q.z) + 4];
+  function drawShells() {
+    for (const q of shells) {
+      const [x, y] = shellAt(q); if (!onScreen(x, 40)) continue;
+      ctx.fillStyle = L.sand[q.z > 0.45 ? 0 : 1]; ctx.strokeStyle = 'rgba(4,16,20,.55)'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(x - 25, y + 5); ctx.quadraticCurveTo(x - 10, y - 15, x + 3, y - 12); ctx.quadraticCurveTo(x + 17, y - 9, x + 25, y + 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e9d9b6'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 1, y - 9, 6.5, Math.PI * 1.02, TAU * 0.99); ctx.closePath(); ctx.fill(); ctx.stroke(); // just the edge of it, showing
+      const t = reduced ? 0.5 : ((clock + q.wink) % 5) / 1.1; if (t < 1) { const r = Math.sin(t * Math.PI) * 13, a = x + 6, b = y - 17; shine(a, b, r * 2.4, 0.6); ctx.fillStyle = '#fff6d8'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const v = i * TAU / 8, o = i % 2 ? r * 0.24 : r; ctx.lineTo(a + Math.cos(v) * o, b + Math.sin(v) * o); } ctx.fill(); }
+    }
+  }
+  const bottleAt = (b) => { const t = reduced ? 0 : clock; return [b.x * W + Math.sin(t * 0.09 + b.sway) * 90, visTop + (vw < 820 ? 104 : 84) + b.sway * 14 + Math.sin(t * 0.9 + b.sway) * 7, Math.sin(t * 0.7 + b.sway) * 0.22 - 0.12]; };
+  function drawBottles() {
+    for (const b of bottles) {
+      const [x, y, tilt] = bottleAt(b); if (!onScreen(x, 60)) continue;
+      if (!b.read) shine(x, y, 74 + (reduced ? 0 : Math.sin(clock * 2 + b.sway) * 8), 0.55);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.lineJoin = ctx.lineCap = 'round'; ctx.globalAlpha = b.read ? 0.72 : 1; drawBottle(ctx); ctx.restore();
+    }
+  }
+  /** Something fresh out of the sand, held up to the light. */
+  function drawTreat() {
+    const t = (clock - treat.at) / 2.6; if (t > 1 || reduced) { treat = null; return; }
+    const rise = 1 - (1 - Math.min(1, t * 2.4)) ** 3, y = treat.y - 20 - rise * 130; ctx.save(); shine(treat.x, y - 50, 120 * rise, 0.75 * (1 - t)); ctx.globalAlpha = Math.min(1, (1 - t) * 4); ctx.translate(treat.x, y); ctx.scale(0.35 + rise * 0.6, 0.35 + rise * 0.6); ctx.rotate(Math.sin(t * 9) * 0.1 * (1 - t)); ctx.lineJoin = ctx.lineCap = 'round'; SHELL_ART[treat.kind](ctx); ctx.restore();
   }
 
   // ---- Weather and other people's problems ------------------------------
@@ -383,6 +467,7 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
       ctx.beginPath(); ctx.moveTo(a, visTop); ctx.lineTo(a + 130, visTop); ctx.lineTo(a - 90, 760); ctx.lineTo(a - 450, 760); ctx.closePath(); ctx.fill();
     }
     ctx.fillStyle = `rgba(${L.beam},.2)`; ctx.beginPath(); ctx.moveTo(0, visTop); for (let x = 0; x <= vw / k + 30; x += 30) ctx.lineTo(x, visTop + 9 + Math.sin(x / 46 + (reduced ? 0 : clock * 1.4)) * (3.5 + gale() * 6)); ctx.lineTo(vw / k + 30, visTop); ctx.fill(); // the waterline
+    ctx.save(); ctx.translate(-cam, 0); drawGiant(); ctx.restore();
     lens(); ctx.drawImage(near, -Math.round(cam * s), 0);
     lens(s); ctx.translate(-cam, -visTop);
     for (let i = 0; i < 26; i++) { const t = reduced ? 0 : clock, x = (hash('mx' + i) * W + Math.sin(t * 0.13 + i) * 40), y = visTop + 120 + hash('my' + i) * 560 + Math.sin(t * 0.21 + i * 2) * 26; shine(x, y, 9 + hash('mr' + i) * 10, L.glow * (0.2 + 0.16 * Math.sin(t * 0.8 + i * 1.7)), cool); } // plankton, idling
@@ -393,11 +478,12 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     for (const c of all) if (c.move !== 'crawl' && c.id !== focusId) drawSwimmer(c);
     for (const p of pellets) { ctx.fillStyle = p.c; ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); ctx.stroke(); }
     for (const it of back) if (it.z >= 0.55) drawItem(it);
+    drawShells(); drawBottles();
     for (const c of all) if (c.move === 'crawl' && c.z >= 0.5 && c.id !== focusId) drawSwimmer(c);
     for (const d of dust) { ctx.globalAlpha = 1 - d.t / 0.8; ctx.fillStyle = L.sand[1]; ctx.beginPath(); ctx.arc(d.x, d.y, d.r * (1 + d.t), 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
     ctx.lineWidth = 1.8; ctx.strokeStyle = 'rgba(255,247,220,.6)';
     for (const b of bubbles) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.stroke(); }
-    drawTouch(); drawHearts();
+    drawTouch(); drawHearts(); if (treat) drawTreat();
     const murk = (reef?.murk ?? 0) / 80;
     if (murk > 0.05) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(44,46,16,${(murk * 0.46).toFixed(3)})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     weather();
@@ -447,7 +533,7 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
   const between = () => { const [[a, b], [c, d]] = [...fingers.values()]; return [(a + c) / 2, (b + d) / 2, Math.max(20, Math.hypot(a - c, b - d))]; };
   function letGo() { clearTimeout(holdTimer); lure = null; const s = held && swimmers.get(held.id); held = null; if (s) { aim(s, s.c); s.wait = 0; } }
   function take(s, where) { held = { id: s.id, at: where }; lure = null; rubbed = 0; hoverId = null; react(s); navigator.vibrate?.(8); redraw(); }
-  function ripple(x, y) { if (reduced) return; rings.push({ x, y, v: 190, t: 0 }, { x, y, v: 110, t: 0 }); glitter(x, y, 7); }
+  function ripple(x, y) { onNoise('tap'); if (reduced) return; rings.push({ x, y, v: 190, t: 0 }, { x, y, v: 110, t: 0 }); glitter(x, y, 7); }
   function glitter(x, y, n, vx = 0, vy = 0) { for (let i = 0; i < n && sparks.length < 90; i++) sparks.push({ x: x + (Math.random() - 0.5) * 44, y: y + (Math.random() - 0.5) * 44, vx: vx * 0.12 + (Math.random() - 0.5) * 34, vy: vy * 0.12 + (Math.random() - 0.5) * 34, r: 9 + Math.random() * 20, life: 0.8 + Math.random(), t: 0 }); }
   /** Anyone within reach leaves, briefly. */
   function scare(x, y, reach) {
@@ -524,11 +610,14 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     let best = null, bd = Infinity;
     for (const s of swimmers.values()) { const d = Math.hypot(s.x - x, (s.y - y) * 1.15), r = Math.max(30 / k, 62 * s.look); if (d < r && d < bd) { bd = d; best = s; } }
     if (best) return { creature: best.id };
+    for (const q of shells) { const [a, b] = shellAt(q); if (Math.abs(a - x) < Math.max(34, 24 / k) && y > b - 40 && y < b + 26) return { shell: q.id }; }
+    for (const b of bottles) { const [a, c] = bottleAt(b); if (Math.abs(a - x) < 58 && Math.abs(c - y) < Math.max(30, 24 / k)) return { bottle: b.id }; }
     for (const it of [...items.values()].sort((a, b) => b.z - a.z)) { const s = itemSize(it.z); if (Math.abs(it.x * W - x) < 52 * s && y < groundY(it.z) + 14 && y > groundY(it.z) - (it.grave ? 66 : 130) * s) return it.egg ? { event: true } : it.grave ? { grave: it.grave } : { item: it }; }
+    if (giant) { const [a, b] = whereabouts(); if (Math.abs(a - x) < giant.long * 0.45 && Math.abs(b - y) < giant.long * 0.17) return { visitor: giant.kind }; }
     return {};
   }
 
-  new ResizeObserver(() => { const { clientWidth: a, clientHeight: b } = canvas; if (a && b && (a !== vw || b !== vh)) resize(); }).observe(canvas);
+  new ResizeObserver(() => { const { clientWidth: a, clientHeight: b } = canvas; if (a && b && (a !== vw || b !== vh)) { resize(); if (reef) draw(); } }).observe(canvas); // sizing blanks the canvas: fill it before anyone sees
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (relight()) resize(); redraw(); } });
   setInterval(() => { if (!document.hidden && relight()) resize(); }, 60000);
   resize();
@@ -554,11 +643,15 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     },
     /** Pixels at the bottom hidden by a sheet, so nobody performs behind it. */
     setCover(px) { cover = px > 60 && vw < 820 ? px : 0; if (reef && !reef.me) for (const s of swimmers.values()) { aim(s, s.c); if (reduced && s.move !== 'crawl') s.y = clamp(s.y, visTop + 150, lowest()); } redraw(); },
-    release(id) { flat(); const s = swimmers.get(id); if (!s) return; if (!reduced) { s.x = cam + vw / k / 2; s.y = visTop - 50; s.tx = s.x + 60; s.ty = s.move === 'crawl' ? groundY(s.z) - 30 : 470; s.vy = 200; s.wait = 0; s.wiggle = 1; puff(s.x, visTop + 150, 26); } else { cam = clamp(s.x - vw / k / 2, 0, maxCam()); } clearTimeout(tagTimer); tagged = new Set([id]); tagTimer = setTimeout(() => { tagged = new Set(); redraw(); }, 6500); redraw(); },
+    release(id) { flat(); const s = swimmers.get(id); if (!s) return; if (!reduced) { s.x = cam + vw / k / 2; s.y = visTop - 50; s.tx = s.x + 60; s.ty = s.move === 'crawl' ? groundY(s.z) - 30 : 470; s.vy = 200; s.wait = 0; s.wiggle = 1; puff(s.x, visTop + 150, 26); onNoise('splash'); } else { cam = clamp(s.x - vw / k / 2, 0, maxCam()); } clearTimeout(tagTimer); tagged = new Set([id]); tagTimer = setTimeout(() => { tagged = new Set(); redraw(); }, 6500); redraw(); },
     /** The next touch of the water goes to `fn` instead. Pass null to stop waiting. */
     awaitTouch(fn) { feedTo = fn; hoverId = null; canvas.style.cursor = fn ? 'crosshair' : ''; if (fn) letGo(); },
     middle: () => toWorld(vw / 2, vh * 0.35),
     feed(ids, [x, y]) { const set = new Set(ids); for (const s of swimmers.values()) s.eats = set.has(s.id); if (!reduced) for (let i = 0; i < 34; i++) pellets.push({ x: x + (Math.random() - 0.5) * 230, y: Math.min(y, 640) + (Math.random() - 0.7) * 110, r: 3.6 + Math.random() * 3, c: ['#f0893a', '#e0614a', '#e8b04a'][i % 3] }); setTimeout(() => { for (const s of swimmers.values()) s.eats = false; }, 14000); redraw(); },
+    /** Something came out of the sand at this spot. */
+    dug(id, kind) { const q = shells.find((o) => o.id === id); onNoise('dig'); if (!q || reduced) return; const [x, y] = shellAt(q); treat = { kind, x, y, at: clock }; glitter(x, y - 50, 14); for (let i = 0; i < 9; i++) dust.push({ x: x + (i - 4) * 9, y, vx: (i - 4) * 30, vy: -50 - Math.random() * 60, r: 5 + Math.random() * 7, t: 0 }); redraw(); },
+    /** Bring the next thing worth finding into view. */
+    showShell() { const q = shells[0]; if (q) this.lookAt(q.x); return !!q; },
     jolt(id) { const s = swimmers.get(id); if (s) { this.lookAt(s.x / W); s.wiggle = 1.6; aim(s, s.c); s.wait = 0; puff(s.x, s.y, 12); redraw(); } },
     focus(id, px = 0) {
       flat(); letGo();
@@ -574,6 +667,6 @@ export function createScene(canvas, { onTap = () => {} } = {}) {
     toRock(id) { const s = swimmers.get(id); if (s) this.lookAt(s.tx / W); },
     lookAt(x01) { flat(); glide(clamp(x01 * W - vw / k / 2, 0, maxCam())); },
     setHour(h) { forcedHour = h; if (relight()) resize(); },
-    stats: () => ({ frameMs: +(slow * 1000).toFixed(1), dpr, W, light: lightName, cam: Math.round(cam), zoom: +Z.toFixed(2), touching: held ? 'pet' : lure ? 'call' : null, swimmers: [...swimmers.values()].map((s) => ({ id: s.id, px: (s.x - cam) * k * Z - ox, py: (s.y - visTop) * k * Z - oy, act: s.act?.kind ?? null, shy: !!s.shy })) }),
+    stats: () => ({ frameMs: +(slow * 1000).toFixed(1), dpr, W, light: lightName, cam: Math.round(cam), zoom: +Z.toFixed(2), touching: held ? 'pet' : lure ? 'call' : null, swimmers: [...swimmers.values()].map((s) => ({ id: s.id, px: (s.x - cam) * k * Z - ox, py: (s.y - visTop) * k * Z - oy, act: s.act?.kind ?? null, shy: !!s.shy, asleep: !!s.asleep, after: s.prey?.id ?? null, withPal: s.pal?.id ?? null, huff: s.huff > 0 })), shells: shells.map((q) => { const [x, y] = shellAt(q); return { id: q.id, px: (x - cam) * k * Z - ox, py: (y - 8 - visTop) * k * Z - oy }; }), bottles: bottles.map((b) => { const [x, y] = bottleAt(b); return { id: b.id, px: (x - cam) * k * Z - ox, py: (y - visTop) * k * Z - oy }; }), giant: giant && whereabouts().map(Math.round) }),
   };
 }

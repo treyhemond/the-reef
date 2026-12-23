@@ -37,6 +37,7 @@ export const api = {
   visit: () => send('POST', 'visit', {}, 3),
   poll: (rev) => send('GET', `reef?rev=${rev}`),
   act: (type, extra) => send('POST', 'act', { actId: newId(), type, ...extra }, 3),
+  free: (type, extra) => send('POST', 'free', { actId: newId(), type, ...extra }, 3),
   name: (id, name, plaque) => send('POST', 'name', { id, name, plaque }, 3),
   lab: (body) => send('POST', 'lab', body),
 };

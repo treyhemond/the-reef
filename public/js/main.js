@@ -2,6 +2,9 @@ import { api, readKey, inviteLink, signedIn, setToken, store } from './api.js';
 import { createScene } from './scene.js';
 import { sprite, wave, thumb, itemThumb, PLANT_ART, DECOR_ART, MISCHIEF_ART, drawEgg } from './art.js';
 import { SPECIES, PLANTS, DECOR, EXTRA_DECOR, MISCHIEF, LIMITS, ageText, conditionOf, stageOf, dietOf, bodyOf, randomGenes, validGenes, article } from './shared/parts.js';
+import { VISITORS, SHELLS, PRIZES, BOTTLE_MAX, unlocked } from './shared/finds.js';
+import { SHELL_ART, PRIZE_ART, visitorThumb } from './finds-art.js';
+import { createSound } from './sound.js';
 import { suggestName, suggestPlaque } from './words.js';
 import { LIGHT } from './light.js';
 import { portrait, group, toFile, canShare, save } from './postcard.js';
@@ -31,7 +34,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const playerName = (id) => (id === 'all' ? 'Everyone' : reef.players.find((p) => p.id === id)?.name ?? 'Nobody');
 const mine = (c) => c.owner === reef.me.id;
 
-const scene = createScene($('tank'), { onTap });
+const sound = createSound();
+const scene = createScene($('tank'), { onTap, onNoise: sound.play });
 scene.setReduced(motion.matches);
 const lights = (on) => { if (on) scene.arrive(); else scene.dark(); };
 motion.addEventListener('change', () => scene.setReduced(motion.matches));
@@ -75,8 +79,10 @@ const INCIDENTS = new Set(['eaten', 'eatenFamily', 'betrayed', 'revenge', 'starv
 function apply(next) {
   reef = next; skew = next.now - Date.now(); lastSync = Date.now();
   const last = Math.max(next.openedAt, next.graves[0]?.diedAt ?? 0, ...next.log.filter((e) => INCIDENTS.has(e.kind)).map((e) => e.t));
+  const read = readBottles(); for (const b of next.bottles) b.read = b.by === next.me.id || read.includes(b.id);
   next.quiet = Math.floor((next.now - last) / 864e5);
   scene.setReef(next);
+  sound.mood({ night: scene.stats().light === 'night', storm: next.event?.kind === 'storm' ? 1 - Math.min(1, Math.max(0, (next.event.endsAt - next.now) / (next.event.endsAt - next.event.at))) : 0, giant: next.visitor?.kind === 'rightwhale' });
   $('hud').hidden = $('dock').hidden = false; document.body.classList.remove('closed');
   $('pips').replaceChildren(...Array.from({ length: next.me.actionsPerDay }, (_, i) => h('i', { class: i < next.me.actionsLeft ? 'on' : '' })));
   $('btn-me').setAttribute('aria-label', `${next.me.name}: ${plural(next.me.actionsLeft, 'action')} left today. Open your page.`);
@@ -93,12 +99,18 @@ async function doName(id, name, plaque, button) {
   button.disabled = true;
   try { const r = await api.name(id, name, plaque); apply(r.reef); return r.outcome; } catch (err) { trouble(err); return null; } finally { button.disabled = false; }
 }
+/** The daily things that don't cost an action. */
+async function doFree(type, extra, button) {
+  if (busy) return null;
+  busy = true; if (button) button.disabled = true;
+  try { const r = await api.free(type, extra); if (type === 'dig') scene.dug(extra.id, r.outcome.shell); apply(r.reef); return r.outcome; } catch (err) { trouble(err); return null; } finally { busy = false; if (button) button.disabled = false; }
+}
 async function doAct(type, extra, button) {
   if (busy) return null;
   busy = true; if (button) button.disabled = true;
   try { const r = await api.act(type, extra); apply(r.reef); return r.outcome; } catch (err) { trouble(err); return null; } finally { busy = false; if (button) button.disabled = false; }
 }
-const outOfActions = () => { if (reef.me.actionsLeft) return false; toast(`You’re done for today. More at midnight Eastern, in ${untilReset()}.`); return true; };
+const outOfActions = () => { if (reef.me.actionsLeft) return false; toast(`You’re done for today. More at midnight Eastern, in ${untilReset()}.${reef.me.shells.length ? ` There’s still something in the sand, though.` : ''}`); return true; };
 function untilReset() { const m = Math.max(1, Math.round((reef.me.resetAt - now()) / 60000)); return m < 60 ? plural(m, 'minute') : `${plural(Math.floor(m / 60), 'hour')}${m % 60 ? ` ${m % 60} min` : ''}`; }
 
 // ---- Getting in --------------------------------------------------------
@@ -143,19 +155,25 @@ async function enter(isNew = false) {
     if (arriving) lights(true);
     if (fresh && newborn()) return nameBaby(newborn());
     if (sheet.open) sheet.close();
+    if (arriving) greet();
   } catch (err) { lights(true); if (!reef) { backdrop(); if (!['signed-out', 'no-key'].includes(err.code)) return offline(err); } trouble(err); }
+}
+/** One line on the way in, if there's something you'd kick yourself for missing. */
+function greet() {
+  const v = reef.visitor, letter = reef.bottles.find((b) => !b.read);
+  if (v && store.get('reef.giant') !== v.id) { store.set('reef.giant', v.id); toast(`A ${giantOf(v.kind).noun} is passing through. Look behind everyone.`); } else if (letter) toast(`There’s a bottle from ${playerName(letter.by)} at the surface.`);
 }
 const offline = (err) => open('Glass fogged up', { cls: 'gate', locked: true, body: h('p', { class: 'type' }, err.message), foot: h('button', { class: 'go', type: 'button', onclick: () => { sheet.dataset.locked = ''; enter(); } }, 'Try again') });
 function welcome() {
   open('Welcome to Florida', { body: [
     h('p', { class: 'type' }, `Hello, ${reef.me.name}. You get ${reef.me.actionsPerDay} actions a day: release an animal, feed everyone, or decorate. Tap a resident for the rest.`),
-    h('p', { class: 'type' }, 'Touching the water is free. Stir it. Hold still and they come to you. Hold one to pet it, and pinch for a closer look.'),
+    h('p', { class: 'type' }, 'Touching the water is free. Stir it. Hold still and they come to you. Hold one to pet it, and pinch for a closer look. Three things wash into the sand each day, just for you.'),
     h('p', { class: 'type' }, 'The tank carries on without you. They get hungry, wander off and eat each other.')],
   foot: h('button', { class: 'go', type: 'button', 'data-focus': true, onclick: () => maker() }, 'Choose your first animal') });
 }
 
 // ---- Log ---------------------------------------------------------------
-const WEIGHT = { betrayed: 11, revenge: 11, vow: 8, grief: 7, record: 8, friends: 6, grudge: 5, forgave: 4, spat: 3, grudgeOver: 5, eaten: 10, eatenFamily: 10, starved: 9, sick: 9, nerves: 9, oldAge: 9, lost: 9, glassBolt: 8, backfire: 8, missing: 7, returned: 7, release: 7, joined: 6, glass: 6, lunch: 6, rumour: 6, hat: 6, feedNobody: 5, floor: 5, feed: 4, decor: 4, decorSwap: 4, plant: 3, elder: 3, grown: 2, plantGone: 2, born: 9, bornOdd: 9, bornTwins: 9, breedFail: 7, breedOff: 6, introduced: 6, christened: 4, stormStarts: 7, stormHit: 9, stormHeld: 9, stormMissed: 7, blownAway: 9, washedUp: 5, bloomStarts: 7, bloomCleared: 8, bloomFaded: 6, eggStarts: 7, eggCold: 8, hatchSit: 10, hatchSing: 10, hatchShake: 10, stormHelp: 3, bloomHelp: 3, helpSit: 4, helpSing: 4, helpShake: 4 };
+const WEIGHT = { prize: 9, visitor: 8, bottle: 7, shell: 4, sighted: 3, betrayed: 11, revenge: 11, vow: 8, grief: 7, record: 8, friends: 6, grudge: 5, forgave: 4, spat: 3, grudgeOver: 5, eaten: 10, eatenFamily: 10, starved: 9, sick: 9, nerves: 9, oldAge: 9, lost: 9, glassBolt: 8, backfire: 8, missing: 7, returned: 7, release: 7, joined: 6, glass: 6, lunch: 6, rumour: 6, hat: 6, feedNobody: 5, floor: 5, feed: 4, decor: 4, decorSwap: 4, plant: 3, elder: 3, grown: 2, plantGone: 2, born: 9, bornOdd: 9, bornTwins: 9, breedFail: 7, breedOff: 6, introduced: 6, christened: 4, stormStarts: 7, stormHit: 9, stormHeld: 9, stormMissed: 7, blownAway: 9, washedUp: 5, bloomStarts: 7, bloomCleared: 8, bloomFaded: 6, eggStarts: 7, eggCold: 8, hatchSit: 10, hatchSing: 10, hatchShake: 10, stormHelp: 3, bloomHelp: 3, helpSit: 4, helpSing: 4, helpShake: 4 };
 const clockText = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(' AM', 'a').replace(' PM', 'p');
 function dayText(t) { const d = new Date(t).toDateString(); return d === new Date(now()).toDateString() ? 'Today' : d === new Date(now() - 864e5).toDateString() ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }); }
 function logList(entries) {
@@ -181,7 +199,7 @@ function whileGone() {
     body: [h('p', { class: 'small' }, `${away}. ${facts.length ? `${facts.map(([x, a, b]) => `${x} ${x === 1 ? a : b}`).join(', ')}.` : 'Nothing died. Suspicious.'}`),
       h('ul', { class: 'log big' }, top.map((e, i) => { const art = whoArt(e), li = h('li', { class: art ? '' : 'wide' }, art, h('span', {}, e.text)); li.style.animationDelay = `${0.1 + i * 0.07}s`; return li; })),
       rest.length > 0 && h('button', { class: 'link', type: 'button', onclick: (e) => { e.target.remove(); more.append(...logList(rest)); } }, `And ${plural(rest.length, 'lesser event')}`), more],
-    foot: h('button', { class: 'go', type: 'button', 'data-focus': true, onclick: () => (newborn() ? nameBaby(newborn()) : sheet.close()) }, newborn() ? 'Meet your baby' : deaths ? 'View the survivors' : 'Dive in'),
+    foot: h('button', { class: 'go', type: 'button', 'data-focus': true, onclick: () => (newborn() ? nameBaby(newborn()) : (sheet.close(), greet())) }, newborn() ? 'Meet your baby' : deaths ? 'View the survivors' : 'Dive in'),
   });
 }
 
@@ -189,9 +207,10 @@ function whileGone() {
 const RANK = { missing: 0, dire: 1, poor: 2, hungry: 3, ok: 4, good: 5 };
 /** Everything there is to read, behind one button. */
 function book(tab = 'here') {
-  const seg = h('div', { class: 'seg' }, [['here', 'Here'], ['log', 'Log'], ['former', 'Former'], ['records', 'Records']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === tab), onclick: () => book(k) }, t)));
+  const seg = h('div', { class: 'seg' }, [['here', 'Here'], ['guide', 'Guide'], ['log', 'Log'], ['former', 'Former'], ['records', 'Records']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === tab), onclick: () => book(k) }, t)));
   const item = (art, name, sub, onclick) => h('li', {}, h('button', { type: 'button', onclick }, art, h('span', {}, h('b', {}, name), sub)));
   const note = (text) => h('p', { class: 'type' }, text), show = (title, ...body) => open(title, { body: [seg, ...body] });
+  if (tab === 'guide') return show('Field guide', ...fieldGuide());
   if (tab === 'records') return show('Records', recordBook());
   if (tab === 'log') return show('Log', h('p', { class: 'small' }, `${plural(reef.quiet, 'day')} since the last incident.`), ...(reef.log.length ? logList(reef.log) : [note('Nothing yet. Enjoy it.')]));
   if (tab === 'former') return show(`${plural(reef.graves.length, 'former resident')}`, reef.graves.length ? h('ul', { class: 'people' }, reef.graves.map((g) => item(mini(g, 72, true), g.name, `${g.cause}. ${ageText(g.bornAt, g.diedAt)}.`, () => epitaph(g)))) : note('No deaths yet. Give it time.'));
@@ -208,6 +227,51 @@ function recordBook() {
     const g = reef.graves.find((x) => x.id === r.id);
     return h('li', {}, h('button', { type: 'button', disabled: !r.here && !g, onclick: () => (r.here ? card(r.id) : epitaph(g)) }, h('span', { class: `mini good${r.here ? '' : ' grave'}` }, thumb(r.genes, 72)), h('span', {}, h('b', {}, `${label}: ${say(r.value)}`), `${r.text}${r.here ? '' : ', formerly'}`)));
   }));
+}
+
+// ---- The field guide ---------------------------------------------------
+const giantOf = (kind) => VISITORS.find((v) => v.id === kind);
+const onDate = (t) => new Date(t).toLocaleDateString([], { month: 'long', day: 'numeric' });
+const credit = (id) => (id === reef.me.id ? 'you' : id === 'all' ? 'everyone' : playerName(id));
+const counts = () => [Object.keys(reef.guide.animals).length, Object.keys(reef.guide.shells).length];
+const isOpen = (p) => unlocked(p, ...counts());
+function fieldGuide() {
+  const { animals, visitors, shells } = reef.guide, [n, m] = counts(), next = PRIZES.find((p) => p.animals && !isOpen(p));
+  const page = (known, art, label, sub, go) => h('button', { class: `opt${known ? '' : ' unknown'}`, type: 'button', disabled: !known, onclick: go }, art, h('span', {}, label, sub && h('small', {}, sub)));
+  const back = () => book('guide');
+  return [
+    h('p', { class: 'small' }, `${n} of ${SPECIES.length} animals have lived here. ${next ? `At ${next.animals}, everyone gets ${article(next.label)} ${next.label.toLowerCase()} to decorate with.` : 'That’s all of them. The rocket is yours.'}`),
+    h('div', { class: 'tally', role: 'progressbar', 'aria-label': 'Animals found', 'aria-valuemin': '0', 'aria-valuemax': String(SPECIES.length), 'aria-valuenow': String(n) }, SPECIES.map((_, i) => h('i', { class: `${i < n ? 'on' : ''}${PRIZES.some((p) => p.animals === i + 1) ? ' mark' : ''}` }))),
+    h('div', { class: 'grid' }, SPECIES.map((x) => { const p = animals[x.id], genes = { species: x.id, tone: 0, length: 50, heft: 50 }; return page(p, thumb(genes, 78), x.label, null, () => entry(x.label, thumb(genes, 170), `${DIET[x.diet]} ${x.fact}`, [['First', `${p.name}, brought by ${credit(p.by)}`], ['Since', onDate(p.at)], ['So far', plural(p.n, 'resident')]], back)); })),
+    h('h3', { class: 'day' }, 'Passing through'),
+    h('div', { class: 'grid' }, VISITORS.map((x) => { const p = visitors[x.id]; return page(p, visitorThumb(x.id, 78), x.label, p ? null : x.when, () => entry(x.label, visitorThumb(x.id, 230), x.fact, [['First seen', `by ${credit(p.by)}, ${onDate(p.at)}`], ['Visits', `${p.n}`], ['Comes in', x.when.toLowerCase()]], back)); })),
+    h('h3', { class: 'day' }, 'Out of the sand'),
+    h('p', { class: 'small' }, `${m} of ${SHELLS.length} found. ${m < SHELLS.length ? 'Find them all and there’s a chest to keep them in.' : 'The chest is under Decorate.'} ${sandText()}`),
+    h('div', { class: 'grid' }, SHELLS.map((x) => { const p = shells[x.id], yours = reef.me.shellsHad[x.id] ?? 0; return page(p, itemThumb(SHELL_ART[x.id], 74), x.label, p ? `${yours} yours` : null, () => entry(x.label, itemThumb(SHELL_ART[x.id], 130), x.fact, [['First', `dug up by ${credit(p.by)}, ${onDate(p.at)}`], ['Found', `${p.n}, ${yours} by you`]], back)); })),
+  ];
+}
+const sandText = () => (reef.me.shells.length ? `${reef.me.shells.length} still in the sand for you today.` : 'You’ve found all of today’s.');
+const entry = (title, art, text, rows, back) => open(title, { cls: 'entry', body: [h('div', { class: 'pair' }, art), h('p', { class: 'type' }, text), facts(...rows)], foot: back && h('button', { class: 'plain', type: 'button', 'data-focus': true, onclick: back }, 'Back to the guide') });
+function giantSheet() {
+  const v = reef.visitor; if (!v) return; const x = giantOf(v.kind), others = v.seen.filter((id) => id !== reef.me.id).map(playerName);
+  entry(x.label, visitorThumb(x.id, 230), x.fact, [['Leaving', `in about ${spell(v.endsAt - now())}`], ['Seen by', ['you', ...others].join(', ')]]);
+}
+async function digUp(id) { const r = await doFree('dig', { id }); if (r) toast(`${r.message}${reef.me.shells.length ? ` ${reef.me.shells.length} more out there today.` : ' That’s all of today’s.'}`, false, true); }
+
+// ---- Bottles -----------------------------------------------------------
+function readBottles() { try { return JSON.parse(store.get('reef.bottles')) ?? []; } catch { return []; } }
+function bottle(id) {
+  const b = reef.bottles.find((x) => x.id === id); if (!b) return;
+  if (!b.read) { sound.play('cork'); b.read = true; store.set('reef.bottles', JSON.stringify([...readBottles(), id].slice(-40))); scene.setReef(reef); }
+  const own = b.by === reef.me.id, take = h('button', { class: 'plain', type: 'button', onclick: async () => { const r = await doFree('bottle', { remove: id }, take); if (r) { sheet.close(); toast(r.message); } } }, 'Take it back');
+  open('Message in a bottle', { cls: 'letter', body: [h('blockquote', {}, b.text), h('p', { class: 'by' }, `${own ? 'You' : playerName(b.by)}, ${dayText(b.at).toLowerCase()} at ${clockText(b.at)}`)],
+    foot: own ? take : reef.me.bottlesLeft ? h('button', { class: 'go', type: 'button', onclick: () => writeBottle() }, 'Send one back') : null });
+}
+function writeBottle() {
+  const count = h('span', { class: 'count' }), go = h('button', { class: 'go', type: 'button', disabled: true, onclick: async () => { const r = await doFree('bottle', { text: text.value }, go); if (r) { store.set('reef.letter', null); sheet.close(); sound.play('plop'); toast(r.message); const mine = reef.bottles.findLast((b) => b.by === reef.me.id); if (mine) scene.lookAt(mine.x); } } }, 'Throw it in');
+  const sync = () => { count.textContent = `${[...text.value].length} of ${BOTTLE_MAX}`; go.disabled = !text.value.trim(); };
+  const text = h('textarea', { rows: 4, maxLength: BOTTLE_MAX, 'data-focus': true, oninput: () => { store.set('reef.letter', text.value); sync(); } }, store.get('reef.letter') ?? '');
+  sync(); open('Message in a bottle', { cls: 'letter', body: [h('label', { class: 'field' }, 'Everyone can read it, for three days', text, count)], foot: go });
 }
 
 // ---- Postcards ---------------------------------------------------------
@@ -260,8 +324,8 @@ function epitaph(g) {
 }
 function onTap(hit) {
   if (!reef?.me) return;
-  if (hit.creature) card(hit.creature); else if (hit.event) eventSheet(); else if (hit.grave) epitaph(hit.grave);
-  else if (hit.item) { const kind = [...PLANTS, ...DECOR, ...EXTRA_DECOR].find((k) => k.id === hit.item.kind); toast(`${kind.label}${hit.item.owner === 'all' ? '' : `, from ${hit.item.owner === reef.me.id ? 'you' : playerName(hit.item.owner)}`}. ${kind.blurb}`, false, true); }
+  if (hit.creature) card(hit.creature); else if (hit.shell) digUp(hit.shell); else if (hit.bottle) bottle(hit.bottle); else if (hit.visitor) giantSheet(); else if (hit.event) eventSheet(); else if (hit.grave) epitaph(hit.grave);
+  else if (hit.item) { const kind = [...PLANTS, ...DECOR, ...PRIZES, ...EXTRA_DECOR].find((k) => k.id === hit.item.kind); toast(`${kind.label}${hit.item.owner === 'all' ? '' : `, from ${hit.item.owner === reef.me.id ? 'you' : playerName(hit.item.owner)}`}. ${kind.blurb}`, false, true); }
 }
 
 // ---- Actions -----------------------------------------------------------
@@ -274,7 +338,8 @@ function feed() {
 async function scoop(where) { const r = await doAct('feed', {}, $('placing').children[2]); if (r) { stopPlacing(); scene.feed(r.fed, where); toast(r.message); } }
 function decorate() {
   const shelf = (type, kinds, art) => h('div', { class: 'grid' }, kinds.map((k) => h('button', { class: 'opt', type: 'button', onclick: () => { sheet.close(); startPlacing({ type, kind: k.id, label: k.label, art: art[k.id] }); } }, itemThumb(art[k.id], 74), k.label)));
-  open('Decorate', { body: [h('p', { class: 'small' }, 'Plants clean the water and feed the peaceful ones.'), shelf('plant', PLANTS, PLANT_ART), h('p', { class: 'small' }, 'Clutter gives them somewhere to hide. Four each, then your oldest goes.'), shelf('decorate', DECOR, DECOR_ART)] });
+  const prizes = h('div', { class: 'grid' }, PRIZES.map((k) => h('button', { class: `opt${isOpen(k) ? '' : ' unknown'}`, type: 'button', disabled: !isOpen(k), onclick: () => { sheet.close(); startPlacing({ type: 'decorate', kind: k.id, label: k.label, art: PRIZE_ART[k.id] }); } }, itemThumb(PRIZE_ART[k.id], 74), h('span', {}, k.label, !isOpen(k) && h('small', {}, k.animals ? `${k.animals} animals` : `${k.shells} finds`)))));
+  open('Decorate', { body: [h('p', { class: 'small' }, 'Plants clean the water and feed the peaceful ones.'), shelf('plant', PLANTS, PLANT_ART), h('p', { class: 'small' }, 'Clutter gives them somewhere to hide. Four each, then your oldest goes.'), shelf('decorate', DECOR, DECOR_ART), h('p', { class: 'small' }, 'Earned by filling in the field guide.'), prizes] });
 }
 // It hovers where it'll go. Drag it about, then commit.
 function strip(text, go) { const [say, , yes] = $('placing').children; say.textContent = text; yes.textContent = go; $('placing').hidden = false; toastBox.className = ''; yes.focus({ preventScroll: true }); }
@@ -393,7 +458,7 @@ function maker() {
   function paint() {
     if (naming) { paintNaming(); return; }
     about.hidden = false; body.scrollTop = 0;
-    body.replaceChildren(...EATS.flatMap(([diet, title]) => [h('h3', { class: 'day' }, title), h('div', { class: 'grid' }, SPECIES.filter((x) => x.diet === diet).map((x) => h('button', { class: 'opt', type: 'button', 'data-species': x.id, 'aria-pressed': String(x.id === g.species), onclick: () => { Object.assign(g, randomGenes(), { species: x.id, tone: 0 }); changed(); } }, thumb({ species: x.id, tone: 0, length: 50, heft: 50 }, 78), x.label)))]));
+    body.replaceChildren(...EATS.flatMap(([diet, title]) => [h('h3', { class: 'day' }, title), h('div', { class: 'grid' }, SPECIES.filter((x) => x.diet === diet).map((x) => h('button', { class: 'opt', type: 'button', 'data-species': x.id, 'aria-pressed': String(x.id === g.species), onclick: () => { Object.assign(g, randomGenes(), { species: x.id, tone: 0 }); changed(); } }, thumb({ species: x.id, tone: 0, length: 50, heft: 50 }, 78), h('span', {}, x.label, Object.keys(reef.guide.animals).length * 2 >= SPECIES.length && !reef.guide.animals[x.id] && h('small', { class: 'first' }, 'Never kept')))))]));
     foot.replaceChildren(h('button', { class: 'go', type: 'button', onclick: () => { naming = true; paint(); } }, 'Name it'));
     if (still()) requestAnimationFrame(frame);
   }
@@ -417,16 +482,20 @@ function maker() {
 // ---- Your page ---------------------------------------------------------
 function myPage() {
   const linkButton = h('button', { class: 'plain', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(inviteLink()); linkButton.textContent = 'Copied'; } catch { linkButton.replaceWith(h('input', { type: 'text', readOnly: true, value: inviteLink(), 'aria-label': 'Invite link' })); } } }, 'Copy invite link');
+  const soundText = () => (sound.on ? 'Sound is on' : 'Sound is off'), soundButton = h('button', { class: 'plain', type: 'button', role: 'switch', 'aria-checked': String(sound.on), onclick: () => { sound.set(!sound.on); soundButton.textContent = soundText(); soundButton.setAttribute('aria-checked', String(sound.on)); } }, soundText());
   let sure = false;
   const skip = (hrs, label) => h('button', { class: 'plain', type: 'button', onclick: async (e) => { e.target.disabled = true; try { await api.lab({ skipHours: hrs }); await enter(); if (!gone.length) sheet.close(); } catch (err) { trouble(err); } } }, label);
   open(reef.me.name, { body: [
     h('p', { class: 'type' }, `${plural(reef.me.actionsLeft, 'action')} left. ${reef.me.actionsLeft < reef.me.actionsPerDay ? 'Fresh set' : 'Resets'} at midnight Eastern, in ${untilReset()}.`),
     facts(['Animals', `${reef.me.creatures} of ${reef.me.maxCreatures}`], ['Reef so far', `${reef.totals.released} released, ${reef.totals.born ?? 0} born, ${reef.totals.eaten} eaten, ${reef.totals.dead - reef.totals.eaten} otherwise lost`], ['Water', reef.murk < 15 ? 'Spring clear' : reef.murk < 40 ? 'Lived in' : reef.murk < 60 ? 'Soupy. Plants would help.' : 'Harmful. Plant something.']),
-    h('div', { class: 'deeds' }, linkButton, h('button', { class: 'plain', type: 'button', onclick: () => { setToken(null); store.set('reef.shown', null); gate.kept = { name: reef.me.name }; reef = null; gate('back'); } }, 'Sign out')),
+    h('h3', { class: 'day' }, 'Free, every day'),
+    facts(['Sand', sandText()], ['Bottle', reef.me.bottlesLeft ? 'One to send.' : 'Sent. Another tomorrow.']),
+    h('div', { class: 'deeds' }, h('button', { class: 'plain', type: 'button', disabled: !reef.me.shells.length, onclick: () => { sheet.close(); scene.showShell(); } }, 'Look for shells'), h('button', { class: 'plain', type: 'button', disabled: !reef.me.bottlesLeft, onclick: () => writeBottle() }, 'Write a message')),
+    h('div', { class: 'deeds' }, soundButton, linkButton, h('button', { class: 'plain', type: 'button', onclick: () => { setToken(null); store.set('reef.shown', null); gate.kept = { name: reef.me.name }; reef = null; gate('back'); } }, 'Sign out')),
     h('p', { class: 'small' }, 'On another device, open the invite link and use your name and PIN.'),
     reef.preview && h('h3', { class: 'day' }, 'Test tank controls'),
     reef.preview && h('p', { class: 'small' }, 'This is a practice tank, separate from the real one.'),
-    reef.preview && h('div', { class: 'row' }, skip(24, 'Skip a day'), skip(72, '3 days'), skip(168, 'A week'), ...[['storm', 'Send a hurricane'], ['bloom', 'Grow algae'], ['egg', 'Leave an egg']].map(([k, t]) => h('button', { class: 'plain', type: 'button', onclick: async () => { try { await api.lab({ event: k }); await enter(); sheet.close(); } catch (err) { trouble(err); } } }, t)), h('button', { class: 'plain', type: 'button', onclick: async (e) => { if (!sure) { sure = true; e.target.textContent = 'Really empty it?'; return; } try { await api.lab({ wipe: true }); store.set('reef.shown', null); setToken(null); reef = null; gate(); } catch (err) { trouble(err); } } }, 'Empty the tank'))] });
+    reef.preview && h('div', { class: 'row' }, skip(24, 'Skip a day'), skip(72, '3 days'), skip(168, 'A week'), ...[['storm', 'Send a hurricane'], ['bloom', 'Grow algae'], ['egg', 'Leave an egg'], ...VISITORS.map((v) => [v.id, `Send a ${v.noun}`])].map(([k, t]) => h('button', { class: 'plain', type: 'button', onclick: async () => { try { await api.lab(giantOf(k) ? { visitor: k } : { event: k }); await enter(); sheet.close(); } catch (err) { trouble(err); } } }, t)), h('button', { class: 'plain', type: 'button', onclick: async (e) => { if (!sure) { sure = true; e.target.textContent = 'Really empty it?'; return; } try { await api.lab({ wipe: true }); store.set('reef.shown', null); setToken(null); reef = null; gate(); } catch (err) { trouble(err); } } }, 'Empty the tank'))] });
 }
 
 // ---- Buttons -----------------------------------------------------------
@@ -450,7 +519,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { la
 setInterval(() => { if (Date.now() - lastTouch < IDLE_MS) refresh(); }, POLL_MS);
 addEventListener('hashchange', () => { if (readKey() && !reef?.me) location.reload(); });
 
-if (location.hostname === 'localhost') window.reefDebug = { scene, get reef() { return reef; } };
+if (location.hostname === 'localhost') window.reefDebug = { scene, sound, get reef() { return reef; } };
 // The manatee sign is painted once, so the lettering has to be here first.
 const lettering = Promise.all(['700 40px "Barlow Condensed"', '500 20px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
 Promise.race([lettering, new Promise((r) => setTimeout(r, 1500))]).then(() => { if (!readKey()) noKey(); else if (!signedIn()) gate(); else enter(); });

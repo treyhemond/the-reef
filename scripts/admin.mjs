@@ -2,6 +2,8 @@
 //   npm run admin -- <site> players
 //   npm run admin -- <site> reset-pin "Sam"
 //   npm run admin -- <site> remove-creature c1a
+//   npm run admin -- <site> bottles
+//   npm run admin -- <site> remove-bottle b1a
 //   npm run admin -- <site> export            (saves a copy in backups/)
 // <site> is a full address, e.g. https://treys-reef.netlify.app
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';

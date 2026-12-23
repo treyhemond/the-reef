@@ -12,34 +12,34 @@ export function shade(hex, amt) { // amt -1..1: toward ink or toward cream
   return `rgb(${ch.join(',')})`;
 }
 
-function shape(ctx, path, fill, lw = 3.4) {
+export function shape(ctx, path, fill, lw = 3.4) {
   if (typeof path === 'string') path = new Path2D(path);
   if (fill) { ctx.fillStyle = fill; ctx.fill(path); }
   if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.stroke(path); }
 }
-function line(ctx, d, color = INK, lw = 3.4) {
+export function line(ctx, d, color = INK, lw = 3.4) {
   ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke(new Path2D(d));
 }
-const dot = (ctx, x, y, r, fill, lw = 0) => { const p = new Path2D(); p.arc(x, y, r, 0, TAU); shape(ctx, p, fill, lw); };
-const oval = (ctx, x, y, rx, ry, fill, lw = 0, turn = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, turn, 0, TAU); shape(ctx, p, fill, lw); };
-const tube = (ctx, d, color, w) => { line(ctx, d, INK, w + 6); line(ctx, d, color, w); };
+export const dot = (ctx, x, y, r, fill, lw = 0) => { const p = new Path2D(); p.arc(x, y, r, 0, TAU); shape(ctx, p, fill, lw); };
+export const oval = (ctx, x, y, rx, ry, fill, lw = 0, turn = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, turn, 0, TAU); shape(ctx, p, fill, lw); };
+export const tube = (ctx, d, color, w) => { line(ctx, d, INK, w + 6); line(ctx, d, color, w); };
 /** The main shape: colour, markings kept inside the lines, a hard paper shadow, then the ink. */
-function hull(ctx, d, fill, marks, lw = 3.8) {
+export function hull(ctx, d, fill, marks, lw = 3.8) {
   const p = new Path2D(d);
   ctx.save(); ctx.clip(p); ctx.fillStyle = fill; ctx.fillRect(-170, -130, 340, 260); marks?.();
   const low = new Path2D('M-190,-150H190V150H-190Z'); low.addPath(p, new DOMMatrix([1, 0, 0, 1, 4, -8]));
   ctx.globalAlpha = 0.24; ctx.fillStyle = INK; ctx.fill(low, 'evenodd'); ctx.restore();
   shape(ctx, p, null, lw);
 }
-function eye(ctx, x, y, r, { iris = BONE, pupil = 0.55, slit = 0, blink = false } = {}) {
+export function eye(ctx, x, y, r, { iris = BONE, pupil = 0.55, slit = 0, blink = false } = {}) {
   dot(ctx, x, y, r, iris, 2.8);
   if (blink) { line(ctx, `M${x - r},${y}L${x + r},${y}`, INK, 3); return; }
   if (slit) oval(ctx, x + r * 0.1, y, slit < 0 ? r * 0.72 : r * slit, slit < 0 ? r * -slit : r * 0.78, INK); else dot(ctx, x + r * 0.2, y + r * 0.05, r * pupil, INK);
   dot(ctx, x + r * 0.38, y - r * 0.34, Math.max(1, r * 0.2), '#fff');
 }
-const bead = (ctx, x, y, r, blink) => { if (blink) return line(ctx, `M${x - r},${y}L${x + r},${y}`, INK, 2.6); dot(ctx, x, y, r, INK); dot(ctx, x + r * 0.3, y - r * 0.35, r * 0.32, '#fff'); };
+export const bead = (ctx, x, y, r, blink) => { if (blink) return line(ctx, `M${x - r},${y}L${x + r},${y}`, INK, 2.6); dot(ctx, x, y, r, INK); dot(ctx, x + r * 0.3, y - r * 0.35, r * 0.32, '#fff'); };
 // Repeatable speckles. n of them, over a box.
-function spots(ctx, n, [x0, y0, x1, y1], r, color, spread = 0.6) { for (let i = 0; i < n; i++) dot(ctx, x0 + ((i * 75.488) % 100) / 100 * (x1 - x0), y0 + ((i * 56.984 + 11) % 100) / 100 * (y1 - y0), r * (1 - spread / 2 + ((i * 7) % 5) / 5 * spread), color); }
+export function spots(ctx, n, [x0, y0, x1, y1], r, color, spread = 0.6) { for (let i = 0; i < n; i++) dot(ctx, x0 + ((i * 75.488) % 100) / 100 * (x1 - x0), y0 + ((i * 56.984 + 11) % 100) / 100 * (y1 - y0), r * (1 - spread / 2 + ((i * 7) % 5) / 5 * spread), color); }
 function scales(ctx, color, step = 13, lw = 2) { ctx.lineWidth = lw; ctx.strokeStyle = color; for (let y = -60, r = 0; y < 66; y += step * 0.72, r++) for (let x = -80 + (r % 2) * step / 2; x < 80; x += step) { ctx.beginPath(); ctx.arc(x, y, step * 0.52, -1.1, 1.1); ctx.stroke(); } }
 const rays = (ctx, from, tos, color, lw = 2.2) => line(ctx, tos.map(([x, y]) => `M${from[0]},${from[1]}L${x},${y}`).join(''), color, lw);
 

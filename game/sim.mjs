@@ -9,9 +9,11 @@ import { happenings } from './events.mjs';
 import { nests } from './breeding.mjs';
 import { bonds, mourn } from './bonds.mjs';
 import { records } from './records.mjs';
+import { tides, backfill } from './guide.mjs';
 import { dietOf, bodyOf, modernGenes, MODERN_KIND, PLANTS, DECOR, EXTRA_DECOR } from '../public/js/shared/parts.js';
+import { PRIZES } from '../public/js/shared/finds.js';
 
-export const VERSION = 4; // 4: the reef moved to Florida
+export const VERSION = 5; // 4: the reef moved to Florida. 5: the field guide
 
 export function freshReef(now, seed) {
   const state = {
@@ -20,6 +22,7 @@ export function freshReef(now, seed) {
     players: {}, creatures: [], plants: [], decor: [], graves: [], log: [],
     totals: { released: 0, eaten: 0, dead: 0, lost: 0 },
     nests: [], event: null, lastEventAt: now, lastEventKind: null, records: {},
+    guide: {}, shells: {}, sightings: {}, bottles: [], visitor: null, lastVisitorAt: now, lastVisitorKind: null,
   };
   say(state, now, 'opened');
   return state;
@@ -35,6 +38,8 @@ export function upgrade(s) {
   for (const c of [...s.creatures, ...s.graves, ...Object.values(s.records)]) c.genes = modernGenes(c.genes);
   for (const g of s.graves) g.noun = bodyOf(g.genes).noun;
   for (const it of [...s.plants, ...s.decor]) it.kind = MODERN_KIND[it.kind] ?? it.kind;
+  s.shells ??= {}; s.sightings ??= {}; s.bottles ??= []; s.visitor ??= null; s.lastVisitorAt ??= s.simAt; s.lastVisitorKind ??= null;
+  if (!s.guide) { s.guide = {}; backfill(s); }
   s.v = VERSION;
   return s;
 }
@@ -46,7 +51,7 @@ export { inGrace };
 
 const someDecor = (s) => {
   const { kind } = pick(s, s.decor);
-  return [...DECOR, ...EXTRA_DECOR].find((d) => d.id === kind).label.toLowerCase();
+  return [...DECOR, ...PRIZES, ...EXTRA_DECOR].find((d) => d.id === kind).label.toLowerCase();
 };
 
 export function bury(s, c, t, cause, extra = {}) {
@@ -208,7 +213,7 @@ function flavour(s, t) {
 const events = (s, t) => happenings(s, t, { goMissing, canGoMissing });
 
 // Anything else that should happen by itself slots in here.
-export const SYSTEMS = [water, events, hunger, health, growth, hunting, wandering, nests, bonds, plants, records, flavour];
+export const SYSTEMS = [water, events, hunger, health, growth, hunting, wandering, nests, bonds, plants, tides, records, flavour];
 
 /** Bring the reef up to `now`. Returns true if any time passed (so it needs saving). */
 export function advance(s, now) {

@@ -2,10 +2,12 @@ import { randomBytes, scryptSync, createHmac, timingSafeEqual, createHash } from
 import { BALANCE as B } from './balance.mjs';
 import { advance, freshReef, upgrade } from './sim.mjs';
 import { EVENTS, startEvent } from './events.mjs';
-import { act, christen, addPlayer, nameKey, viewFor, visit } from './rules.mjs';
+import { act, christen, addPlayer, nameKey, viewFor, visit, FREE } from './rules.mjs';
+import { sight, arrive } from './guide.mjs';
 import { transact } from './store.mjs';
 import { GameError, HOUR, dayKey } from './util.mjs';
 import { LIMITS, cleanText } from '../public/js/shared/parts.js';
+import { VISITORS } from '../public/js/shared/finds.js';
 
 const sha = (v) => createHash('sha256').update(String(v ?? '')).digest();
 const same = (a, b) => timingSafeEqual(sha(a), sha(b));
@@ -86,15 +88,15 @@ export function createApi({ backend, env, realNow = Date.now }) {
     async 'POST visit'(req) {
       const { result } = await run((s, now) => {
         const p = whoIs(s, req);
-        const v = visit(s, p, now);
-        return { dirty: v.changed, result: { build: (st) => ({ reef: view(st, st.players[p.id], now), gone: v.gone, awayMs: v.awayMs, visitId: v.visitId }), s } };
+        const saw = sight(s, p, now), v = visit(s, p, now);
+        return { dirty: saw || v.changed, result: { build: (st) => ({ reef: view(st, st.players[p.id], now), gone: v.gone, awayMs: v.awayMs, visitId: v.visitId }), s } };
       });
       return result.build(result.s);
     },
 
     async 'GET reef'(req) {
       const have = Number(new URL(req.url).searchParams.get('rev') ?? -1);
-      const { result, state } = await run((s, now) => ({ result: { id: whoIs(s, req).id, now } }));
+      const { result, state } = await run((s, now) => { const p = whoIs(s, req); return { dirty: sight(s, p, now), result: { id: p.id, now } }; });
       if (state.rev === have) return { same: true };
       return { reef: view(state, state.players[result.id], result.now) };
     },
@@ -114,6 +116,12 @@ export function createApi({ backend, env, realNow = Date.now }) {
       return { outcome: result.outcome, reef: view(state, state.players[result.id], result.now) };
     },
 
+    async 'POST free'(req, body) {
+      if (!Object.hasOwn(FREE, body.type)) throw new GameError('bad-request', 'That isn’t a thing you can do here.');
+      const { result, state } = await run((s, now) => { const p = whoIs(s, req); const outcome = FREE[body.type](s, p, now, body); p.activeAt = now; p.seen = s.seq; return { dirty: !outcome.repeat, result: { outcome, id: p.id, now } }; });
+      return { outcome: result.outcome, reef: view(state, state.players[result.id], result.now) };
+    },
+
     // Preview only: skip time, start an event, or start over.
     async 'POST lab'(req, body) {
       if (env.live) throw new GameError('not-found', 'No such place.', 404);
@@ -121,6 +129,11 @@ export function createApi({ backend, env, realNow = Date.now }) {
         if (!Object.hasOwn(EVENTS, body.event)) throw new GameError('bad-request', 'No such event.');
         await run((s, now) => { whoIs(s, req); startEvent(s, body.event, now); return { dirty: true }; });
         return { started: body.event };
+      }
+      if (body.visitor) {
+        if (!VISITORS.some((v) => v.id === body.visitor)) throw new GameError('bad-request', 'No such animal.');
+        await run((s, now) => { whoIs(s, req); arrive(s, body.visitor, now); return { dirty: true }; });
+        return { started: body.visitor };
       }
       const hours = Number(body.skipHours);
       if (body.wipe === true) {
@@ -150,6 +163,13 @@ export function createApi({ backend, env, realNow = Date.now }) {
         if (body.do === 'export') return { result: s };
         if (body.do === 'players') return { result: Object.values(s.players).map((p) => ({ name: p.name, joinedAt: new Date(p.joinedAt).toISOString(), lastActive: new Date(p.activeAt).toISOString(), creatures: s.creatures.filter((c) => c.owner === p.id).map((c) => `${c.id} ${c.name}`) })) };
         if (body.do === 'reset-pin') { const p = player(); p.pin = null; p.epoch++; p.fails = 0; p.lockUntil = 0; p.locks = 0; return { dirty: true, result: `${p.name} can now sign in with any new PIN. Tell them to do it soon.` }; }
+        if (body.do === 'bottles') return { result: s.bottles.map((b) => `${b.id} ${s.players[b.by]?.name}: ${b.text}`) };
+        if (body.do === 'remove-bottle') {
+          const b = s.bottles.find((o) => o.id === body.id);
+          if (!b) throw new GameError('unknown', 'No bottle with that id.', 404);
+          s.bottles = s.bottles.filter((o) => o !== b);
+          return { dirty: true, result: 'Removed the bottle.' };
+        }
         if (body.do === 'remove-creature') {
           const c = s.creatures.find((o) => o.id === body.id);
           if (!c) throw new GameError('unknown', 'No creature with that id.', 404);

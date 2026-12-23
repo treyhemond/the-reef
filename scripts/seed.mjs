@@ -1,5 +1,5 @@
 // Fills a local throwaway reef with grown residents, for trying things out.
-//   node scripts/seed.mjs myreef [storm|bloom|egg|baby|nest|life]     then: REEF=myreef npm run dev
+//   node scripts/seed.mjs myreef [storm|bloom|egg|baby|nest|life|bottle|rightwhale|sawfish|...]     then: REEF=myreef npm run dev
 // Players Trey, Sam and Jo all have PIN 1234.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createApi } from '../game/api.mjs';
@@ -9,6 +9,8 @@ import { befriend } from '../game/bonds.mjs';
 import { bury, goMissing } from '../game/sim.mjs';
 import { records } from '../game/records.mjs';
 import { say } from '../game/log.mjs';
+import { arrive } from '../game/guide.mjs';
+import { VISITORS } from '../public/js/shared/finds.js';
 import { randomGenes, SPECIES, PLANTS, DECOR } from '../public/js/shared/parts.js';
 
 const [name = 'reef', ...extras] = process.argv.slice(2);
@@ -28,6 +30,8 @@ state.simAt = now;
 Object.values(state.players).forEach((p, i) => { p.day = null; state.plants.push({ id: 'sg' + i, kind: PLANTS[i * 2].id, owner: p.id, x: 0.36 + i * 0.13, z: 0.3 + i * 0.25, at: now, diesAt: now + 9e8 }); state.decor.push({ id: 'sd' + i, kind: DECOR[i * 2].id, owner: p.id, x: 0.42 + i * 0.12, z: 0.7 - i * 0.2, at: now }); });
 for (const x of extras) {
   if (['storm', 'bloom', 'egg'].includes(x)) startEvent(state, x, now);
+  if (VISITORS.some((v) => v.id === x)) arrive(state, x, now);
+  if (x === 'bottle') state.bottles.push({ id: 'b0', by: Object.keys(state.players)[1], at: now - 36e5, text: 'Whoever keeps putting hats on Gerald: he has started to like it. Please stop.', x: 0.42 });
   if (x === 'nest') state.nests.push({ id: 'n0', a: state.creatures[0].id, b: state.creatures[3].id, by: 'p1', at: now, dueAt: now + 864e5 });
   if (x === 'baby') while (!state.creatures.some((c) => c.unnamed)) { state.rng += 99; state.nests = [{ id: 'n0', a: state.creatures[0].id, b: state.creatures[3].id, by: 'p1', at: now, dueAt: now }]; nests(state, now); }
 }

@@ -51,9 +51,9 @@ export const BALANCE = {
   graceHours: 24,            // new arrivals can't be eaten or picked on
   huntAboveHunger: 35,
   omnivoreHuntsAbove: 70,    // omnivores only when desperate
-  huntChance: 0.06,          // per hunter per hour at full hunger
+  huntChance: 0.045,         // per hunter per hour at full hunger
   preySizeRatio: 0.85,       // prey must be smaller than hunter x this
-  huntCooldownHours: 20,     // reef-wide gap between meals of this kind
+  huntCooldownHours: 44,     // reef-wide gap between meals of this kind
   mealHunger: 60,
   shelterPerDecor: 0.05,     // each decoration cuts hunting this much...
   shelterMax: 0.5,           // ...up to this
@@ -112,6 +112,17 @@ export const BALANCE = {
   bloomBonusHealth: 12,
   eggHours: 96,
   maxEveryones: 3,           // communal creatures at once
+
+  // ---- Free things, no action needed -----------------------------------
+  shellsPerDay: 3,           // buried for each player, new at midnight Eastern
+  bottlesPerDay: 1,
+  bottleDays: 3,             // then it washes away
+  maxBottles: 8,
+
+  // ---- Giants passing through ------------------------------------------
+  visitorHours: 36,          // long enough that a daily visitor can't miss it
+  visitorGapHours: 72,       // quiet time after one leaves...
+  visitorChance: 0.02,       // ...then this chance per hour
 
   // ---- Mischief --------------------------------------------------------
   mischiefCooldownHours: 24, // per target, across all players

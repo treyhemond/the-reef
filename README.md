@@ -13,6 +13,10 @@ Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemo
 | Breeding: mixing parents, nests, baby names | `game/breeding.mjs` |
 | Friendships and grudges | `game/bonds.mjs` |
 | Reef records | `game/records.mjs` |
+| Field guide, shells, bottles, rare visitors (rules) | `game/guide.mjs` |
+| Visitors and their seasons, shell odds, prizes | `public/js/shared/finds.js` |
+| Drawings of visitors, shells, bottles, prizes | `public/js/finds-art.js` |
+| Sound (made on the device, no audio files, off by default) | `public/js/sound.js` |
 | Postcards and group photos (drawn on the phone, nothing uploaded) | `public/js/postcard.js` |
 | What players may do, daily limits | `game/rules.mjs` |
 | Conflict-safe saving | `game/store.mjs` |
@@ -27,11 +31,11 @@ Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemo
 ## Commands
 - `npm run dev` plays locally at http://localhost:8787/#k=dev with a throwaway reef
 - `node scripts/seed.mjs demo storm nest` makes a local reef full of grown residents (options: `storm`, `bloom`, `egg`, `nest`,
-  `baby`, `life`); play it with `REEF=demo`. Players Trey, Sam and Jo, PIN 1234
-- `npm test` checks rules, races and days passing
+  `baby`, `life`, `bottle`, or a visitor such as `rightwhale`); play it with `REEF=demo`. Players Trey, Sam and Jo, PIN 1234
+- `npm test` checks everything in `test/` (rules, days passing, the log, players, races, new features) in about 5 seconds
 - `npm run balance` simulates months of play and prints what the numbers do
 - `npm run hammer -- <preview url>` races real requests at a preview, inside its own `hammer` test tank (refuses the live site)
-- `npm run admin -- <site url> players | reset-pin "Sam" | remove-creature <id> | export`
+- `npm run admin -- <site url> players | reset-pin "Sam" | remove-creature <id> | bottles | remove-bottle <id> | export`
 - `npm run draft` publishes a preview. `npm run go-live` publishes for real.
 
 ## How it holds together
@@ -53,6 +57,15 @@ Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemo
 Tap ripples, drag stirs (and pans on a phone), press and hold calls them over, holding a resident pets it, two
 fingers zoom (Ctrl and the wheel with a mouse). All of it is local to the screen: nothing is sent, saved or spent.
 Feed, then touch the water, is the one gesture that costs an action.
+
+## Free every day
+Neither of these costs an action. Limits are in `game/balance.mjs`.
+- **Shells:** three are buried for each player each day. Tap the mound.
+- **Bottle:** one short note a day. It floats for three days, then it is gone.
+
+The field guide belongs to the whole reef: animals kept, shells found, visitors seen, each with who was first.
+Filling it unlocks four decorations (`PRIZES`). A rare visitor passes through behind the reef in its real Florida
+season. It touches nothing, and only counts if somebody was there to see it.
 
 ## Adding an animal
 It has to live in Florida. Add an entry to `SPECIES` in `public/js/shared/parts.js` and a drawing with the same id

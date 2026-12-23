@@ -1,6 +1,7 @@
 // Two residents go behind the big rock. A day or so later, something comes out.
 import { BALANCE as B } from './balance.mjs';
 import { say, fullName } from './log.mjs';
+import { note } from './guide.mjs';
 import { HOUR, clamp, roll, between, pick } from './util.mjs';
 import { SPECIES, TONES, LIMITS, bodyOf, article } from '../public/js/shared/parts.js';
 
@@ -53,7 +54,7 @@ export function nests(s, t) {
         metabolism: +clamp((a.metabolism + b.metabolism) / 2 + (roll(s) - 0.5) * 0.2, 0.75, 1.3).toFixed(3),
         lifespan: +between(s, B.lifespanDays).toFixed(2), meals: [],
       };
-      s.creatures.push(c); babies.push(c);
+      s.creatures.push(c); babies.push(c); note(s, c, t);
     }
     for (const p of [a, b]) p.babies = (p.babies ?? 0) + count;
     s.totals.born = (s.totals.born ?? 0) + count;

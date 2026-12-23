@@ -12,6 +12,15 @@ export function roll(state) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 export const between = (state, [lo, hi]) => lo + roll(state) * (hi - lo);
+/** Has anyone been in lately? Nothing new begins in an abandoned reef. */
+export const watched = (state, t, within) => Object.values(state.players).some((p) => t - p.activeAt < within);
+/** A fixed number from 0 to 1 for a piece of text, for things that must come out the same every time they're asked. */
+export function hash01(text) {
+  let h = 2166136261;
+  for (const ch of String(text)) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 export const pick = (state, list) => list[Math.floor(roll(state) * list.length)];
 
 export class GameError extends Error {

@@ -2,7 +2,8 @@
 // never online together can still deal with it together. Each helper spends a daily action.
 import { BALANCE as B } from './balance.mjs';
 import { say, namesList } from './log.mjs';
-import { HOUR, clamp, roll, between, pick } from './util.mjs';
+import { note } from './guide.mjs';
+import { HOUR, clamp, roll, between, pick, watched } from './util.mjs';
 import { DECOR, PLANTS, randomGenes, bodyOf, dietOf, article } from '../public/js/shared/parts.js';
 
 export const EVERYONE = 'all'; // owner of things nobody in particular is to blame for
@@ -90,6 +91,7 @@ function hatch(s, e, t) {
     metabolism: 1, lifespan: +between(s, B.lifespanDays).toFixed(2), meals: [],
   };
   s.creatures.push(c); s.totals.released++;
+  note(s, c, t);
   say(s, t, { sit: 'hatchSit', sing: 'hatchSing', shake: 'hatchShake' }[way], { c, x: helperNames(s, e) });
   return c;
 }
@@ -111,8 +113,7 @@ export function happenings(s, t, tools) {
     return;
   }
   // Nothing new begins in an abandoned reef. Neglect is enough of an event.
-  const watched = Object.values(s.players).some((p) => t - p.activeAt < B.eventNeedsVisitWithinHours * HOUR);
-  if (!watched || s.creatures.length < 3 || t - s.lastEventAt < B.eventGapHours * HOUR || roll(s) > B.eventChance) return;
+  if (!watched(s, t, B.eventNeedsVisitWithinHours * HOUR) || s.creatures.length < 3 || t - s.lastEventAt < B.eventGapHours * HOUR || roll(s) > B.eventChance) return;
   const kinds = Object.keys(EVENTS).filter((k) => k !== s.lastEventKind && EVENTS[k].can(s));
   if (kinds.length) startEvent(s, pick(s, kinds), t);
 }
