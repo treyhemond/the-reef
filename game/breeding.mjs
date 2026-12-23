@@ -1,0 +1,66 @@
+// Two residents go behind the big rock. A day or so later, something comes out.
+import { BALANCE as B } from './balance.mjs';
+import { say, fullName } from './log.mjs';
+import { HOUR, clamp, roll, between } from './util.mjs';
+import { PARTS, PART_KEYS, COLORS, LIMITS, bodyOf } from '../public/js/shared/parts.js';
+
+const any = (s, list) => list[Math.floor(roll(s) * list.length)];
+
+export function mixGenes(s, a, b) {
+  const g = {}, odd = roll(s) < B.oddBabyChance, twist = odd ? 0.45 : B.mutationChance;
+  for (const k of PART_KEYS) g[k] = roll(s) < twist ? any(s, PARTS[k]).id : roll(s) < 0.5 ? a[k] : b[k];
+  for (const k of ['c1', 'c2', 'c3']) g[k] = roll(s) < twist ? Math.floor(roll(s) * COLORS.length) : roll(s) < 0.5 ? a[k] : b[k];
+  if (g.c1 === g.c2) g.c2 = (g.c2 + 5) % COLORS.length;
+  for (const k of ['length', 'heft']) g[k] = Math.round(clamp((a[k] + b[k]) / 2 + (roll(s) - 0.5) * (odd ? 110 : 36)));
+  return { genes: g, odd };
+}
+
+/** "Gerald" + "Brenda" = "Gernda". It answers to this until its owner thinks of something better. */
+export function blendNames(a, b) {
+  const x = [...a.split(' ')[0]], y = [...b.split(' ').at(-1)];
+  const joined = [...x.slice(0, Math.ceil(x.length / 2)), ...y.slice(Math.floor(y.length / 2))].slice(0, LIMITS.creatureName).join('');
+  return joined.length > 1 && joined !== a && joined !== b ? joined : `${joined} II`.trim().slice(0, LIMITS.creatureName);
+}
+
+export const nestOf = (s, id) => s.nests.find((n) => n.a === id || n.b === id);
+
+/** Why this one is not available, or null if it is. */
+export function notInTheMood(s, c, now) {
+  if (c.status !== 'alive') return 'missing';
+  if (nestOf(s, c.id)) return 'taken';
+  if (c.size < B.breedMinSize) return 'young';
+  if (now - (c.bredAt ?? -Infinity) < B.breedRestDays * 24 * HOUR) return 'resting';
+  if (c.hunger >= B.breedMaxHunger) return 'hungry';
+  if (c.stress >= 50 || c.health < 40) return 'unwell';
+  return null;
+}
+
+export function nests(s, t) {
+  for (const n of [...s.nests]) {
+    if (t < n.dueAt) continue;
+    s.nests = s.nests.filter((o) => o !== n);
+    const [a, b] = [n.a, n.b].map((id) => s.creatures.find((c) => c.id === id && c.status === 'alive'));
+    const player = s.players[n.by];
+    if (!a || !b) { if (a || b) say(s, t, 'breedOff', { c: a ?? b }); continue; }
+    a.bredAt = b.bredAt = t;
+    if (roll(s) < B.breedFailChance || s.creatures.length >= B.maxCreatures) { say(s, t, 'breedFail', { c: a, d: b }); continue; }
+    const room = B.maxCreaturesPerPlayer - s.creatures.filter((c) => c.owner === n.by).length;
+    const count = room > 1 && s.creatures.length + 1 < B.maxCreatures && roll(s) < B.twinChance ? 2 : 1;
+    const babies = [];
+    for (let i = 0; i < count; i++) {
+      const { genes, odd } = mixGenes(s, a.genes, b.genes);
+      const c = {
+        id: `c${(s.nextId++).toString(36)}`, owner: n.by, name: i ? blendNames(b.name, a.name) : blendNames(a.name, b.name), plaque: '', genes, unnamed: true, odd,
+        parents: [a, b].map((p) => ({ id: p.id, owner: p.owner, text: fullName(s, p) })),
+        status: 'alive', bornAt: t, size: B.startSize, hunger: B.startHunger, health: 100, stress: 0,
+        metabolism: +clamp((a.metabolism + b.metabolism) / 2 + (roll(s) - 0.5) * 0.2, 0.75, 1.3).toFixed(3),
+        lifespan: +between(s, B.lifespanDays).toFixed(2), meals: [],
+      };
+      s.creatures.push(c); babies.push(c);
+    }
+    for (const p of [a, b]) p.babies = (p.babies ?? 0) + count;
+    s.totals.born = (s.totals.born ?? 0) + count;
+    const kind = count > 1 ? 'bornTwins' : babies[0].odd ? 'bornOdd' : 'born';
+    say(s, t, kind, { c: a, d: b, player, x: count > 1 ? `${babies[0].name} and ${babies[1].name}` : `a ${bodyOf(babies[0].genes).noun} called ${babies[0].name}`, who: [babies[0].id] });
+  }
+}

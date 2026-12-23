@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>The Reef</title>
+  <meta name="description" content="A shared aquarium. Keep it alive, or watch.">
+  <meta property="og:title" content="The Reef">
+  <meta property="og:description" content="A shared aquarium. Keep it alive, or watch.">
+  <meta property="og:image" content="https://treys-reef.netlify.app/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#24122b">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/reef.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body class="closed">
+  <header id="hud" hidden>
+    <button id="btn-me" class="chip" type="button"><span id="pips" aria-hidden="true"></span><span id="left"></span></button>
+    <nav>
+      <button id="btn-residents" class="chip" type="button">Residents</button>
+      <button id="btn-log" class="chip" type="button">Log</button>
+    </nav>
+  </header>
+
+  <main id="glass">
+    <canvas id="tank" tabindex="0" role="img" aria-label="The reef. Open Residents for a list of everyone in it."></canvas>
+    <span id="testing" hidden>Test tank</span>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <button id="event" type="button" hidden><b></b><span></span><i class="steps" aria-hidden="true"></i></button>
+  <nav id="dock" aria-label="Daily actions" hidden>
+    <button type="button" data-do="release"><span class="key"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M21 16c-3-6-10-8-16-3l-3-3v12l3-3c6 5 13 3 16-3Z"/><path d="M27 11v10M22 16h10"/></svg></span>Release</button>
+    <button type="button" data-do="breed"><span class="key"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 27C5 19 4 13 6 9c3-5 8-3 10 1 2-4 7-6 10-1 2 4 1 10-10 18Z"/><path d="M12 16h.2M20 16h.2"/></svg></span>Breed</button>
+    <button type="button" data-do="feed"><span class="key"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 3h14l-2 12H11Z"/><path d="M12 20v.2M20 20v.2M16 23v.2M11 27v.2M21 27v.2"/></svg></span>Feed</button>
+    <button type="button" data-do="plant"><span class="key"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 30V12M16 20C9 20 6 16 5 10c7 0 11 4 11 10ZM16 14c0-6 4-10 11-10-1 6-4 10-11 10Z"/></svg></span>Plant</button>
+    <button type="button" data-do="decorate"><span class="key"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9v20M7 15h18M5 21c1 5 5 8 11 8s10-3 11-8"/><circle cx="16" cy="6" r="3"/></svg></span>Decorate</button>
+    <button type="button" data-do="mischief"><span class="key"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 11 5 3l7 4h8l7-4-2 8c3 9-2 18-9 18S4 20 7 11Z"/><path d="M11 15l3 2M21 15l-3 2M11 22c3 3 7 3 10 0"/></svg></span>Mischief</button>
+  </nav>
+
+  <div id="placing" role="group" aria-label="Choose a spot" hidden><span></span><button type="button" class="plain">Cancel</button><button type="button" class="go">Put it here</button></div>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <noscript>The Reef needs JavaScript. The fish are JavaScript.</noscript>
+</body>
+</html>

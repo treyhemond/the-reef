@@ -1,0 +1,21 @@
+{
+  "name": "the-reef",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test test/",
+    "balance": "node scripts/balance.mjs",
+    "admin": "node scripts/admin.mjs",
+    "hammer": "node scripts/hammer.mjs",
+    "draft": "npx -y netlify-cli@27.33.0 deploy --no-build --dir public --functions netlify/functions --site 688f79c0-b837-454e-ac34-84ae3cb0d12d --alias preview",
+    "go-live": "npx -y netlify-cli@27.33.0 deploy --no-build --dir public --functions netlify/functions --site 688f79c0-b837-454e-ac34-84ae3cb0d12d --prod"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

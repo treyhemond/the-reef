@@ -1,0 +1,6 @@
+node_modules/
+.netlify/
+.dev-data/
+.env
+backups/
+.playwright-mcp/

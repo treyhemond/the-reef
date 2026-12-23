@@ -1,0 +1,189 @@
+import { randomBytes, scryptSync, createHmac, timingSafeEqual, createHash } from 'node:crypto';
+import { BALANCE as B } from './balance.mjs';
+import { advance, freshReef, upgrade } from './sim.mjs';
+import { EVENTS, startEvent } from './events.mjs';
+import { act, christen, addPlayer, nameKey, viewFor, visit } from './rules.mjs';
+import { transact } from './store.mjs';
+import { GameError, HOUR, dayKey } from './util.mjs';
+import { LIMITS, cleanText } from '../public/js/shared/parts.js';
+
+const sha = (v) => createHash('sha256').update(String(v ?? '')).digest();
+const same = (a, b) => timingSafeEqual(sha(a), sha(b));
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+});
+
+/**
+ * env: { key, secret, adminKey, live } - `live` is true only on the published site.
+ * On anything else a test panel can skip time; on the live site that code is unreachable.
+ */
+export function createApi({ backend, env, realNow = Date.now }) {
+  const hashPin = (pin, salt) => scryptSync(`${pin}:${env.secret}`, salt, 32, { N: 4096 }).toString('base64url');
+  const sign = (p) => createHmac('sha256', env.secret).update(`${env.scope}:${p.id}:${p.epoch}:${p.joinedAt}`).digest('base64url');
+  const tokenFor = (p) => `${p.id}.${sign(p)}`;
+  const create = () => freshReef(realNow(), randomBytes(4).readUInt32LE());
+  const clockOf = (s) => Math.max(s.simAt, realNow() + (env.live ? 0 : s.clock));
+
+  function whoIs(s, req) {
+    const [id, sig] = (req.headers.get('x-reef-token') ?? '').split('.');
+    const p = id && Object.hasOwn(s.players, id) ? s.players[id] : null;
+    if (!p || !same(sig, sign(p))) throw new GameError('signed-out', 'The reef doesn’t recognize you. Sign in again.', 401);
+    return p;
+  }
+
+  const run = (change) => transact(backend, create, (s) => {
+    upgrade(s);
+    const now = clockOf(s);
+    const day = dayKey(s.simAt);
+    const moved = advance(s, now);
+    const { result, dirty } = change(s, now);
+    // Yesterday's reef is kept for a week, in seven rotating slots.
+    const backupSlot = dayKey(s.simAt) !== day ? new Date(`${day}T12:00:00Z`).getUTCDay() : null;
+    return { result, dirty: dirty || moved, backupSlot };
+  });
+
+  const view = (s, p, now) => viewFor(s, p, now, { preview: !env.live });
+
+  const routes = {
+    async 'POST enter'(req, body) {
+      const name = cleanText(body.name, LIMITS.playerName);
+      const pin = String(body.pin ?? '');
+      if (!name || !/[\p{L}\p{N}]/u.test(name)) throw new GameError('no-name', 'Pick a name with at least one letter or number.');
+      if (!/^\d{4,8}$/.test(pin)) throw new GameError('bad-pin', 'The PIN is 4 to 8 digits.');
+      const returning = body.mode === 'back';
+      const { result, state } = await run((s, now) => {
+        const p = Object.values(s.players).find((o) => o.key === nameKey(name));
+        if (!p) {
+          if (returning) return { result: { error: new GameError('unknown', 'Nobody by that name works here. Check the spelling, or start fresh.', 404) } };
+          const salt = randomBytes(12).toString('base64url');
+          return { dirty: true, result: { id: addPlayer(s, now, { name, pin: { salt, hash: hashPin(pin, salt) } }).id, isNew: true } };
+        }
+        if (p.lockUntil > now) {
+          const mins = Math.ceil((p.lockUntil - now) / 60000);
+          return { result: { error: new GameError('locked', `Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`, 429) } };
+        }
+        if (!p.pin) { // cleared by the admin script: next PIN given becomes the PIN
+          const salt = randomBytes(12).toString('base64url');
+          p.pin = { salt, hash: hashPin(pin, salt) };
+        } else if (!same(hashPin(pin, p.pin.salt), p.pin.hash)) {
+          p.fails = (p.fails ?? 0) + 1;
+          if (p.fails >= B.pinTries) {
+            p.locks = (p.locks ?? 0) + 1;
+            p.lockUntil = now + Math.min(24 * HOUR, B.pinLockMinutes * 60000 * 2 ** (p.locks - 1));
+            p.fails = 0;
+          }
+          return { dirty: true, result: { error: returning
+            ? new GameError('wrong-pin', 'Wrong PIN. The fish are pretending not to look.', 403)
+            : new GameError('name-taken', 'That name is taken. If it’s you, use your PIN. If not, pick another.', 409) } };
+        }
+        p.fails = 0; p.locks = 0;
+        return { dirty: true, result: { id: p.id, isNew: false } };
+      });
+      if (result.error) throw result.error;
+      return { token: tokenFor(state.players[result.id]), isNew: result.isNew };
+    },
+
+    async 'POST visit'(req) {
+      const { result } = await run((s, now) => {
+        const p = whoIs(s, req);
+        const v = visit(s, p, now);
+        return { dirty: v.changed, result: { build: (st) => ({ reef: view(st, st.players[p.id], now), gone: v.gone, awayMs: v.awayMs, visitId: v.visitId }), s } };
+      });
+      return result.build(result.s);
+    },
+
+    async 'GET reef'(req) {
+      const have = Number(new URL(req.url).searchParams.get('rev') ?? -1);
+      const { result, state } = await run((s, now) => ({ result: { id: whoIs(s, req).id, now } }));
+      if (state.rev === have) return { same: true };
+      return { reef: view(state, state.players[result.id], result.now) };
+    },
+
+    async 'POST act'(req, body) {
+      const { result, state } = await run((s, now) => {
+        const p = whoIs(s, req);
+        const outcome = act(s, p, now, body);
+        if (!outcome.repeat) p.seen = s.seq;
+        return { dirty: !outcome.repeat, result: { outcome, id: p.id, now } };
+      });
+      return { outcome: result.outcome, reef: view(state, state.players[result.id], result.now) };
+    },
+
+    async 'POST name'(req, body) {
+      const { result, state } = await run((s, now) => { const p = whoIs(s, req); const outcome = christen(s, p, now, body); p.seen = s.seq; return { dirty: true, result: { outcome, id: p.id, now } }; });
+      return { outcome: result.outcome, reef: view(state, state.players[result.id], result.now) };
+    },
+
+    // Preview only: skip time, start an event, or start over.
+    async 'POST lab'(req, body) {
+      if (env.live) throw new GameError('not-found', 'No such place.', 404);
+      if (body.event) {
+        if (!Object.hasOwn(EVENTS, body.event)) throw new GameError('bad-request', 'No such event.');
+        await run((s, now) => { whoIs(s, req); startEvent(s, body.event, now); return { dirty: true }; });
+        return { started: body.event };
+      }
+      const hours = Number(body.skipHours);
+      if (body.wipe === true) {
+        await transact(backend, create, (s) => {
+          whoIs(s, req);
+          const rev = s.rev;
+          for (const k of Object.keys(s)) delete s[k];
+          Object.assign(s, create(), { rev });
+          return { dirty: true };
+        });
+        return { wiped: true };
+      }
+      if (!(hours > 0 && hours <= 24 * 30)) throw new GameError('bad-request', 'Skip between 1 hour and 30 days.');
+      await run((s) => { whoIs(s, req); s.clock += hours * HOUR; advance(s, clockOf(s)); return { dirty: true }; });
+      return { skipped: hours };
+    },
+
+    // Owner's tools, used by `npm run admin`.
+    async 'POST admin'(req, body) {
+      if (!env.adminKey || !same(req.headers.get('x-reef-admin'), env.adminKey)) throw new GameError('not-found', 'No such place.', 404);
+      const { result } = await run((s) => {
+        const player = () => {
+          const p = Object.values(s.players).find((o) => o.key === nameKey(cleanText(body.name, LIMITS.playerName)));
+          if (!p) throw new GameError('unknown', 'No player by that name.', 404);
+          return p;
+        };
+        if (body.do === 'export') return { result: s };
+        if (body.do === 'players') return { result: Object.values(s.players).map((p) => ({ name: p.name, joinedAt: new Date(p.joinedAt).toISOString(), lastActive: new Date(p.activeAt).toISOString(), creatures: s.creatures.filter((c) => c.owner === p.id).map((c) => `${c.id} ${c.name}`) })) };
+        if (body.do === 'reset-pin') { const p = player(); p.pin = null; p.epoch++; p.fails = 0; p.lockUntil = 0; p.locks = 0; return { dirty: true, result: `${p.name} can now sign in with any new PIN. Tell them to do it soon.` }; }
+        if (body.do === 'remove-creature') {
+          const c = s.creatures.find((o) => o.id === body.id);
+          if (!c) throw new GameError('unknown', 'No creature with that id.', 404);
+          s.creatures = s.creatures.filter((o) => o !== c);
+          s.nests = s.nests.filter((n) => n.a !== c.id && n.b !== c.id);
+          s.log = s.log.filter((e) => !e.who?.includes(c.id));
+          return { dirty: true, result: `Removed ${c.name} and the log lines about it.` };
+        }
+        throw new GameError('bad-request', 'Unknown admin command.');
+      });
+      return { result };
+    },
+  };
+
+  return async function handle(req) {
+    try {
+      const route = `${req.method} ${new URL(req.url).pathname.replace(/^\/api\/|\/$/g, '')}`;
+      if (!Object.hasOwn(routes, route)) throw new GameError('not-found', 'No such place.', 404);
+      if (!env.key || !env.secret) throw new GameError('setup', 'The reef isn’t configured yet.', 500);
+      if (route !== 'POST admin' && !same(req.headers.get('x-reef-key'), env.key)) {
+        throw new GameError('no-key', 'This link is missing its key. Ask for the invite again.', 403);
+      }
+      let body = {};
+      if (req.method === 'POST') {
+        const raw = await req.text();
+        if (raw.length > 4096) throw new GameError('too-big', 'That’s too much text for a fish.', 413);
+        try { body = raw ? JSON.parse(raw) : {}; } catch { throw new GameError('bad-request', 'That request was malformed.'); }
+        if (!body || typeof body !== 'object') throw new GameError('bad-request', 'That request was malformed.');
+      }
+      return json(await routes[route](req, body));
+    } catch (err) {
+      if (err instanceof GameError) return json({ error: err.message, code: err.code }, err.status);
+      console.error('reef error', err);
+      return json({ error: 'Something went wrong on our side of the glass.', code: 'server' }, 500);
+    }
+  };
+}
