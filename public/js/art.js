@@ -1,12 +1,12 @@
 // Everything alive (or recently so) is drawn here, as cut paper with an ink line.
-// Creatures face right, centred on 0,0, with a body roughly 100 units long.
-import { COLORS, PARTS, bodyOf } from './shared/parts.js';
+// Animals face right, centred on 0,0, with a body roughly 100 units long.
+import { toneOf } from './shared/parts.js';
 
-export const INK = '#24122b';
-const TAU = Math.PI * 2;
+export const INK = '#07151a';
+const TAU = Math.PI * 2, BONE = '#fbf3dc';
 
 export function shade(hex, amt) { // amt -1..1: toward ink or toward cream
-  const to = amt < 0 ? [36, 18, 43] : [255, 247, 220];
+  const to = amt < 0 ? [7, 21, 26] : [255, 247, 220];
   const n = parseInt(hex.slice(1), 16), k = Math.abs(amt);
   const ch = [n >> 16, (n >> 8) & 255, n & 255].map((v, i) => Math.round(v + (to[i] - v) * k));
   return `rgb(${ch.join(',')})`;
@@ -21,168 +21,222 @@ function line(ctx, d, color = INK, lw = 3.4) {
   ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke(new Path2D(d));
 }
 const dot = (ctx, x, y, r, fill, lw = 0) => { const p = new Path2D(); p.arc(x, y, r, 0, TAU); shape(ctx, p, fill, lw); };
+const oval = (ctx, x, y, rx, ry, fill, lw = 0, turn = 0) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, turn, 0, TAU); shape(ctx, p, fill, lw); };
 const tube = (ctx, d, color, w) => { line(ctx, d, INK, w + 6); line(ctx, d, color, w); };
-
-// Anchors: eye, mouth, top (hats and horns), tail [x, y, angle], side (fins), belly [x, y, half-width].
-const BODIES = {
-  fish: { d: 'M50,0C47,-24 16,-34 -12,-24C-28,-18 -40,-8 -46,0C-40,9 -28,19 -12,25C14,34 47,24 50,0Z', eye: [25, -8, 9], mouth: [43, 7], top: [0, -27], tail: [-42, 0, 0], side: [-2, 8], belly: [0, 24, 20] },
-  eel: { d: 'M80,-3C78,-17 58,-18 38,-11C14,-3 -8,-19 -34,-14C-54,-10 -68,-4 -82,2C-66,9 -52,11 -34,8C-10,4 14,18 38,13C60,9 80,12 80,-3Z', eye: [62, -6, 7], mouth: [74, 4], top: [40, -12], tail: [-78, 2, 0], side: [24, 6], belly: [0, 8, 34] },
-  puffer: { d: 'M42,2C42,-26 22,-40 0,-40C-24,-40 -40,-24 -40,0C-40,24 -22,40 2,40C26,40 42,28 42,2Z', eye: [18, -12, 11], mouth: [37, 8], top: [-2, -40], tail: [-37, 0, 0], side: [-6, 10], belly: [0, 38, 20] },
-  ray: { d: 'M54,2C40,-10 22,-20 6,-44C-2,-34 -22,-12 -50,0C-30,8 -14,16 0,32C16,20 40,14 54,2Z', eye: [28, -5, 7], mouth: [46, 6], top: [4, -38], tail: [-46, 0, 0], side: [-4, 8], belly: [2, 26, 14] },
-  jelly: { d: 'M-42,8C-46,-50 46,-50 42,8C36,17 28,6 21,12C14,19 7,6 0,12C-7,19 -14,6 -21,12C-28,18 -36,16 -42,8Z', eye: [14, -12, 9], mouth: [16, 2], top: [0, -35], tail: [0, 14, -90], side: [-20, -4], belly: [0, 12, 28], upright: true },
-  crab: { d: 'M-46,-4C-46,-30 -24,-34 0,-34C26,-34 46,-30 46,-4C46,16 26,26 0,26C-26,26 -46,16 -46,-4Z', eye: [16, -12, 9], mouth: [18, 8], top: [-2, -34], tail: [-44, 2, 0], side: [-14, 2], belly: [0, 22, 32] },
-  shrimp: { d: 'M50,-12C40,-38 -4,-44 -30,-22C-50,-4 -48,24 -30,40C-28,26 -22,16 -8,10C10,4 34,10 46,2C52,-2 52,-8 50,-12Z', eye: [31, -14, 7], mouth: [46, -1], top: [2, -36], tail: [-32, 36, -65], side: [2, 0], belly: [14, 6, 18] },
-  seahorse: { d: 'M50,-37C38,-40 32,-42 26,-46C10,-58 -14,-50 -14,-30C-14,-14 -28,-2 -20,18C-14,34 0,38 0,56C10,46 26,28 22,8C20,-6 12,-12 18,-20C26,-24 38,-26 50,-28Z', eye: [12, -34, 8], mouth: [48, -32], top: [2, -51], tail: [2, 50, -90], side: [-14, 2], belly: [4, 34, 8], upright: true },
-  boxfish: { d: 'M-34,-32L32,-32C40,-32 44,-28 44,-20L44,20C44,28 40,32 32,32L-34,32C-40,32 -44,28 -44,20L-44,-20C-44,-28 -40,-32 -34,-32Z', eye: [22, -10, 9], mouth: [40, 8], top: [-6, -32], tail: [-42, 0, 0], side: [-8, 8], belly: [0, 31, 28] },
-  squid: { d: 'M-66,0C-34,-22 0,-28 28,-22C44,-18 52,-10 52,0C52,10 44,18 28,22C0,28 -34,22 -66,0Z', eye: [28, -5, 9], mouth: [45, 7], top: [-6, -25], tail: [-60, 0, 0], side: [-20, 4], belly: [16, 22, 20] },
-  snail: { d: 'M-58,36C-48,24 -28,26 -4,26C18,26 22,10 26,-12C30,-26 54,-24 54,-4C54,20 50,36 36,36Z', eye: [40, -12, 7], mouth: [49, 1], top: [-14, -34], tail: [-52, 34, 0], side: [8, 22], belly: [-6, 35, 26] },
-  grouper: { d: 'M56,12C58,-6 44,-16 30,-24C10,-46 -24,-40 -42,-12L-50,0C-42,16 -22,36 8,36C34,36 54,30 56,12Z', eye: [28, -11, 8], mouth: [51, 12], top: [-6, -39], tail: [-46, 0, 0], side: [-6, 10], belly: [2, 34, 20] },
-};
-
-const TAILS = {
-  fan: (c, a, b) => { shape(c, 'M4,0C-10,-10 -22,-26 -36,-26C-42,-10 -42,10 -36,26C-22,26 -10,10 4,0Z', a); line(c, 'M-10,-3L-33,-14M-11,0L-37,0M-10,3L-33,14', b, 2.6); },
-  fork: (c, a) => shape(c, 'M5,0C-8,-7 -20,-28 -42,-34C-36,-18 -30,-8 -26,0C-30,8 -36,18 -42,34C-20,28 -8,7 5,0Z', a),
-  ribbon: (c, a, b) => { tube(c, 'M2,-4C-16,-16 -22,4 -38,-8C-46,-14 -50,-10 -56,-14', a, 5); tube(c, 'M2,4C-14,16 -24,0 -40,12C-48,18 -52,14 -58,18', b, 5); },
-  paddle: (c, a) => shape(c, 'M4,-5C-8,-6 -14,-18 -30,-18C-46,-18 -48,18 -30,18C-14,18 -8,6 4,5Z', a),
-  spike: (c, a, b) => { shape(c, 'M5,-9L-46,0L5,9Z', a); shape(c, 'M-22,-5L-30,-16L-34,-3ZM-22,5L-30,16L-34,3Z', b, 3); },
-  stub: (c, a) => shape(c, 'M5,-9C-10,-13 -17,-7 -17,0C-17,7 -10,13 5,9Z', a),
-  propeller: (c, a, b) => { tube(c, 'M4,0L-18,0', b, 5); shape(c, 'M-18,-2C-32,-10 -28,-34 -18,-32C-8,-30 -12,-10 -18,-2ZM-18,2C-4,10 -8,34 -18,32C-28,30 -24,10 -18,2Z', a); dot(c, -18, 0, 5, b, 3); },
-  none: () => {},
-};
-
-const TOPPERS = {
-  none: () => {},
-  sail: (c, a, b) => { shape(c, 'M-26,10C-24,-14 -8,-34 14,-34C10,-20 18,-6 20,10Z', a); line(c, 'M-14,2L-2,-24M0,4L8,-22M11,5L13,-12', b, 2.6); },
-  spikes: (c, a) => shape(c, 'M-28,12L-25,-9L-14,2L-9,-20L2,0L9,-18L15,3L25,-8L26,12Z', a),
-  lantern: (c, a) => { line(c, 'M-2,6C-6,-26 14,-42 32,-30', INK, 4); const g = c.createRadialGradient(35, -23, 1, 35, -23, 22); g.addColorStop(0, 'rgba(255,240,150,.95)'); g.addColorStop(1, 'rgba(255,240,150,0)'); c.fillStyle = g; c.fillRect(10, -48, 50, 50); dot(c, 35, -23, 7.5, a, 3); dot(c, 33, -26, 2.4, '#fff7dc'); },
-  antlers: (c, a) => { tube(c, 'M-6,6C-10,-8 -22,-12 -20,-32M-17,-15L-30,-22', a, 4.5); tube(c, 'M8,6C12,-8 24,-12 22,-32M19,-15L32,-22', a, 4.5); },
-  sprout: (c, a, b) => { line(c, 'M0,8C2,-6 -2,-12 0,-22', INK, 4); shape(c, 'M0,-20C-16,-22 -20,-34 -18,-40C-6,-38 0,-30 0,-20Z', a, 3); shape(c, 'M0,-16C14,-18 20,-28 19,-35C7,-34 0,-26 0,-16Z', b, 3); },
-  mohawk: (c, a, b) => { for (let i = -3; i <= 3; i++) { c.save(); c.translate(i * 7, 4 + Math.abs(i)); c.rotate(i * 0.13 - 0.18); shape(c, 'M-5,6C-7,-10 -3,-20 0,-26C4,-20 7,-10 5,6Z', i % 2 ? a : b, 3); c.restore(); } },
-  antennae: (c, a) => { line(c, 'M4,8C2,-12 14,-26 28,-26M12,8C14,-8 26,-14 40,-12', INK, 3.4); dot(c, 29, -26, 5, a, 3); dot(c, 41, -12, 5, a, 3); },
-  crown: (c, a, b) => { shape(c, 'M-17,8L-21,-17L-9,-6L0,-22L9,-6L21,-17L17,8Z', a); dot(c, 0, -2, 3.2, b, 2); },
-  chimney: (c, a, b) => { shape(c, 'M-10,10L-8,-20L10,-20L12,10Z', a); shape(c, 'M-13,-19L-13,-27L15,-27L15,-19Z', b); c.globalAlpha = 0.55; dot(c, 2, -37, 6, '#efe6ee'); dot(c, -6, -48, 8, '#efe6ee'); dot(c, 3, -60, 5, '#efe6ee'); c.globalAlpha = 1; },
-};
-
-const SIDES = {
-  none: () => {},
-  fins: (c, a) => shape(c, 'M8,-4C2,2 -12,20 -26,20C-28,8 -20,-6 4,-10Z', a, 3.2),
-  wings: (c, a, b) => { shape(c, 'M10,4C6,-14 -8,-44 -34,-50C-38,-36 -34,-26 -40,-20C-36,-10 -28,-8 -30,0C-18,6 -4,8 10,4Z', a, 3.2); line(c, 'M2,-4L-26,-38M-4,0L-32,-19', b, 2.6); },
-  arms: (c, a) => { tube(c, 'M0,-2C8,12 16,14 26,4', a, 5.5); shape(c, 'M22,6C20,-2 27,-7 30,-4L33,-10L36,-3C41,-3 38,8 31,9C27,10 23,9 22,6Z', a, 2.8); },
-  feathers: (c, a, b) => { for (const [r, col] of [[0.75, a], [0.35, b], [-0.05, a]]) { c.save(); c.rotate(r); shape(c, 'M6,0C-6,-9 -26,-9 -40,0C-26,9 -6,9 6,0Z', col, 2.8); line(c, 'M0,0L-30,0', INK, 1.4); c.restore(); } },
-  oars: (c, a, b) => { tube(c, 'M4,-6L-16,22', b, 3); shape(c, 'M-11,19L-19,14C-32,24 -34,40 -28,44C-20,46 -10,32 -11,19Z', a, 3); },
-};
-
-const BELLY = {
-  legs: (c, a, [x, y, w]) => { for (const [i, k] of [-1, -0.36, 0.3, 0.94].entries()) { const lx = x + k * w; tube(c, `M${lx},${y - 6}C${lx - 3},${y + 6} ${lx + (i % 2 ? 4 : -4)},${y + 10} ${lx},${y + 19}L${lx + 7},${y + 20}`, a, 4); } },
-  tentacles: (c, a, [x, y, w], b) => { for (const [i, k] of [-1, -0.5, 0, 0.5, 1].entries()) { const lx = x + k * w, s = i % 2 ? 1 : -1; tube(c, `M${lx},${y - 6}C${lx + 9 * s},${y + 8} ${lx - 9 * s},${y + 18} ${lx + 5 * s},${y + 28 + (i % 3) * 4}`, i % 2 ? b : a, 4.2); } },
-};
-
-const PATTERNS = {
-  plain: () => {},
-  stripes: (c, a) => { for (let x = -84; x < 90; x += 21) line(c, `M${x + 6},-64C${x - 6},-20 ${x + 14},20 ${x},64`, a, 9); },
-  spots: (c, a) => { for (let y = -52, r = 0; y < 60; y += 17, r++) for (let x = -86 + (r % 2) * 12; x < 90; x += 24) dot(c, x, y, 5.2 + ((x * 7 + y * 3) % 5 + 5) % 5 * 0.55, a); },
-  belly: (c, a) => shape(c, 'M-100,12C-50,2 40,14 100,-6L100,90L-100,90Z', a, 0),
-  saddle: (c, a) => shape(c, 'M-30,-70L22,-70C20,-30 10,2 -4,4C-20,2 -28,-30 -30,-70Z', a, 0),
-  freckles: (c, a) => { for (let i = 0; i < 90; i++) dot(c, ((i * 61.8) % 176) - 88, ((i * 37.7) % 112) - 56, 1.3 + (i % 3) * 0.7, a); },
-  scales: (c, a) => { c.lineWidth = 2.4; c.strokeStyle = a; for (let y = -56, r = 0; y < 60; y += 11, r++) for (let x = -90 + (r % 2) * 8; x < 90; x += 16) { c.beginPath(); c.arc(x, y, 8, 0.15, Math.PI - 0.15); c.stroke(); } },
-  argyle: (c, a) => { for (let x = -88; x < 100; x += 28) shape(c, `M${x},-26L${x + 13},0L${x},26L${x - 13},0ZM${x + 14},-54L${x + 27},-28L${x + 14},-2L${x + 1},-28ZM${x + 14},2L${x + 27},28L${x + 14},54L${x + 1},28Z`, a, 0); },
-  pinstripe: (c, a) => { for (let y = -58; y < 62; y += 9) line(c, `M-96,${y}C-40,${y + 5} 40,${y - 5} 96,${y}`, a, 2.4); },
-};
-
-function eyes(ctx, kind, [x, y, r], blink, front) {
-  const white = '#fff7dc';
-  const pair = front ? [[x - 24, y], [x, y]] : [[x, y]];
-  const one = (ex, ey, er, { px = 0.28, py = 0.05, pr = 0.5 } = {}) => {
-    dot(ctx, ex, ey, er, white, 3);
-    if (blink) { dot(ctx, ex, ey, er, null, 3); line(ctx, `M${ex - er},${ey}L${ex + er},${ey}`, INK, 3.2); return; }
-    dot(ctx, ex + er * px, ey + er * py, er * pr, INK); dot(ctx, ex + er * (px + 0.14), ey + er * (py - 0.2), er * 0.15, white);
-  };
-  const lid = (ex, ey, er, tilt) => { ctx.save(); ctx.translate(ex, ey); ctx.rotate(tilt); const p = new Path2D(); p.arc(0, 0, er + 0.6, Math.PI, 0); p.closePath(); shape(ctx, p, INK, 2); ctx.restore(); };
-  switch (kind) {
-    case 'wide': pair.forEach(([a, b]) => one(a, b, r * 1.25, { px: 0.12, pr: 0.32 })); break;
-    case 'sleepy': pair.forEach(([a, b]) => { one(a, b, r * 1.1, { py: 0.35 }); if (!blink) lid(a, b, r * 1.1, 0.06); }); break;
-    case 'googly': one(x - (front ? 24 : 5), y - 3, r * 1.3, { px: -0.35, py: 0.35, pr: 0.42 }); one(x + (front ? 2 : r * 1.7), y + 1, r * 0.95, { px: 0.4, py: -0.3, pr: 0.42 }); break;
-    case 'angry': pair.forEach(([a, b], i) => { one(a, b, r * 1.1, { py: 0.2 }); line(ctx, i || !front ? `M${a - r * 1.5},${b - r * 1.6}L${a + r * 1.3},${b - r * 0.55}` : `M${a - r * 1.3},${b - r * 1.6}L${a + r * 1.4},${b - r * 0.6}`, INK, 5); }); break;
-    case 'cyclops': one(x - (front ? 12 : 3), y, r * 1.7, { px: 0.2, pr: 0.42 }); break;
-    case 'stalk': for (const [a, b, h] of front ? [[x - 24, y, 24], [x, y, 27]] : [[x - 9, y, 25], [x + 7, y, 30]]) { line(ctx, `M${a},${b}L${a + 2},${b - h}`, INK, 5.5); one(a + 2, b - h, r * 0.95); } break;
-    case 'button': pair.forEach(([a, b]) => { dot(ctx, a, b, r * 0.72, INK); if (!blink) dot(ctx, a + r * 0.22, b - r * 0.24, r * 0.2, white); }); break;
-    default: pair.forEach(([a, b]) => { one(a, b, r * 1.12, { px: -0.55, py: 0.12, pr: 0.42 }); if (!blink) line(ctx, `M${a - r * 1.2},${b - r * 0.45}L${a + r * 1.2},${b - r * 0.45}`, INK, 3.4); });
-  }
+/** The main shape: colour, markings kept inside the lines, a hard paper shadow, then the ink. */
+function hull(ctx, d, fill, marks, lw = 3.8) {
+  const p = new Path2D(d);
+  ctx.save(); ctx.clip(p); ctx.fillStyle = fill; ctx.fillRect(-170, -130, 340, 260); marks?.();
+  const low = new Path2D('M-190,-150H190V150H-190Z'); low.addPath(p, new DOMMatrix([1, 0, 0, 1, 4, -8]));
+  ctx.globalAlpha = 0.24; ctx.fillStyle = INK; ctx.fill(low, 'evenodd'); ctx.restore();
+  shape(ctx, p, null, lw);
 }
-
-function mouth(ctx, kind, [x, y], accent) {
-  ctx.save(); ctx.translate(x, y);
-  switch (kind) {
-    case 'smile': line(ctx, 'M-16,-1C-12,7 -4,7 0,1', INK, 3.4); break;
-    case 'pout': shape(ctx, 'M-5,-5C2,-8 7,-5 5,-1C9,2 4,8 -4,5C-7,2 -7,-2 -5,-5Z', '#e8776d', 3); line(ctx, 'M-4,0L5,-0.5', INK, 2.2); break;
-    case 'moustache': line(ctx, 'M-8,6C-5,9 -1,8 1,6', INK, 3); shape(ctx, 'M-3,1C0,-6 8,-4 13,1C16,4 19,2 21,-1C20,8 9,10 -3,3C-12,11 -24,9 -26,0C-23,3 -20,4 -17,1C-13,-4 -5,-6 -3,1Z', INK, 0); break;
-    case 'beak': shape(ctx, 'M-8,-7C6,-8 14,-2 19,4C10,5 0,4 -9,4Z', '#f2c14e', 3); shape(ctx, 'M-7,4C2,5 8,5 11,5C7,11 -2,11 -7,4Z', '#d99a2b', 3); break;
-    case 'underbite': line(ctx, 'M-18,0C-10,-5 -4,-4 3,-1', INK, 3.4); shape(ctx, 'M-14,-2L-11,-10L-7,-3ZM-4,-3L0,-11L2,-2Z', '#fff7dc', 2.2); line(ctx, 'M-18,1C-14,8 0,9 4,0', INK, 3.4); break;
-    case 'straw': tube(ctx, 'M-6,1L14,4L22,-9', '#fff7dc', 4); line(ctx, 'M0,2L2,2.4M8,3L10,3.4M17,-1L18,-3', '#e8553d', 4); break;
-    case 'fangs': line(ctx, 'M-20,-2C-12,2 -4,2 3,-3', INK, 3.4); shape(ctx, 'M-15,0L-12,11L-8,1ZM-4,0.5L0,10L2,-1.5Z', '#fff7dc', 2.2); break;
-    default: shape(ctx, 'M-26,-6C-14,-1 -4,-2 4,-8C5,4 -2,12 -11,12C-20,12 -26,4 -26,-6Z', '#fff7dc', 3); line(ctx, 'M-25,2C-14,6 -4,4 3,-1M-20,-3L-19,9M-14,-2L-13,12M-8,-2L-7,11M-2,-4L-1,7', INK, 1.8);
-  }
-  ctx.restore();
+function eye(ctx, x, y, r, { iris = BONE, pupil = 0.55, slit = 0, blink = false } = {}) {
+  dot(ctx, x, y, r, iris, 2.8);
+  if (blink) { line(ctx, `M${x - r},${y}L${x + r},${y}`, INK, 3); return; }
+  if (slit) oval(ctx, x + r * 0.1, y, slit < 0 ? r * 0.72 : r * slit, slit < 0 ? r * -slit : r * 0.78, INK); else dot(ctx, x + r * 0.2, y + r * 0.05, r * pupil, INK);
+  dot(ctx, x + r * 0.38, y - r * 0.34, Math.max(1, r * 0.2), '#fff');
 }
+const bead = (ctx, x, y, r, blink) => { if (blink) return line(ctx, `M${x - r},${y}L${x + r},${y}`, INK, 2.6); dot(ctx, x, y, r, INK); dot(ctx, x + r * 0.3, y - r * 0.35, r * 0.32, '#fff'); };
+// Repeatable speckles. n of them, over a box.
+function spots(ctx, n, [x0, y0, x1, y1], r, color, spread = 0.6) { for (let i = 0; i < n; i++) dot(ctx, x0 + ((i * 75.488) % 100) / 100 * (x1 - x0), y0 + ((i * 56.984 + 11) % 100) / 100 * (y1 - y0), r * (1 - spread / 2 + ((i * 7) % 5) / 5 * spread), color); }
+function scales(ctx, color, step = 13, lw = 2) { ctx.lineWidth = lw; ctx.strokeStyle = color; for (let y = -60, r = 0; y < 66; y += step * 0.72, r++) for (let x = -80 + (r % 2) * step / 2; x < 80; x += step) { ctx.beginPath(); ctx.arc(x, y, step * 0.52, -1.1, 1.1); ctx.stroke(); } }
+const rays = (ctx, from, tos, color, lw = 2.2) => line(ctx, tos.map(([x, y]) => `M${from[0]},${from[1]}L${x},${y}`).join(''), color, lw);
 
-/** Draw a creature at the origin. opts: blink, hat */
+// ---- The residents. (ctx, [main, second, accent], blinking) ----------------
+// `top` is where a hat goes: x, y, tilt in degrees. `upright` ones stretch the other way. `long` ones need a bigger picture.
+const ANIMALS = {
+  manatee: { top: [44, -13, 14], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M10,14C16,30 10,46 0,48C-10,46 -10,28 -4,12Z', shade(a, -0.35));
+    shape(c, 'M-46,-4C-60,-10 -72,-24 -90,-20C-104,-14 -104,16 -90,22C-72,26 -60,14 -46,10Z', a); line(c, 'M-62,-4C-74,-8 -82,-8 -92,-6M-62,8C-74,12 -82,12 -92,10', shade(a, -0.4), 2.4);
+    hull(c, 'M70,8C71,-6 62,-14 50,-16C38,-32 4,-42 -22,-34C-42,-28 -52,-10 -56,3C-50,24 -26,37 4,37C28,37 42,30 50,24C62,25 69,18 70,8Z', a, () => {
+      shape(c, 'M-60,20C-20,30 30,28 60,14L60,60L-60,60Z', b, 0); c.globalAlpha = 0.8; for (const [x, y, r] of [[-26, -34, 11], [-12, -38, 9], [2, -37, 7], [-38, -26, 6]]) oval(c, x, y, r * 1.5, r * 0.8, d); c.globalAlpha = 1;
+      line(c, 'M34,-24C28,-12 28,4 34,16M22,-34C17,-22 17,-8 20,2', shade(a, -0.35), 2.6); line(c, 'M-34,-4L-24,0M-30,4L-18,8M-6,-14L6,-12', shade(a, 0.35), 2.2);
+    });
+    hull(c, 'M71,8C71,-3 64,-8 56,-7C47,-5 46,8 50,18C54,25 70,22 71,8Z', b, () => spots(c, 10, [52, 4, 70, 20], 1.4, shade(a, -0.5)), 3);
+    line(c, 'M56,17C61,19 66,17 69,13', INK, 2.8); oval(c, 63, -2, 2.6, 1.6, INK); bead(c, 46, -5, 4.2, blink);
+    shape(c, 'M26,20C28,38 16,54 4,54C-6,50 0,28 12,16Z', a); line(c, 'M4,50L6,45M9,51L11,45M14,49L15,43', b, 2.6);
+  } },
+  greenturtle: { top: [60, -22, 14], long: true, draw(c, [a, b, d], blink) {
+    const skin = (path) => hull(c, path, b, () => { for (let y = -60; y < 70; y += 11) for (let x = -90; x < 90; x += 12) oval(c, x + (y % 2) * 5, y, 4.4, 3.8, d); }, 3.4);
+    skin('M22,-6C26,-26 14,-46 -4,-56C-14,-50 -4,-28 4,-8Z'); skin('M-38,4C-52,6 -66,18 -68,30C-54,32 -38,22 -28,12Z');
+    hull(c, 'M38,-4C44,-20 62,-24 74,-14C80,-6 77,6 64,8C52,9 42,8 38,4Z', b, () => { for (const [x, y] of [[56, -18], [66, -16], [60, -8], [50, -10], [48, -1], [70, -8]]) oval(c, x, y, 4.4, 3.4, d); });
+    line(c, 'M77,-3C72,0 66,1 61,0', INK, 2.8); eye(c, 63, -9, 5, { iris: INK, blink });
+    shape(c, 'M-46,8C-20,22 26,18 42,6L38,-2L-44,0Z', b);
+    hull(c, 'M-52,6C-46,-26 -10,-42 18,-31C36,-24 44,-8 44,3C26,11 -24,14 -52,6Z', a, () => {
+      for (const [x, y, w] of [[-26, -14, 19], [0, -22, 20], [25, -14, 18], [-10, 4, 16], [14, 3, 16], [38, 2, 13], [-36, 6, 14]]) { c.save(); c.translate(x, y); shape(c, `M${-w * 0.55},${-w * 0.62}L${w * 0.5},${-w * 0.62}L${w * 0.68},0L${w * 0.45},${w * 0.6}L${-w * 0.5},${w * 0.6}L${-w * 0.68},0Z`, shade(a, 0.16), 0); rays(c, [0, w * 0.4], [[-w * 0.4, -w * 0.45], [0, -w * 0.55], [w * 0.4, -w * 0.45]], shade(d, -0.1), 2.4); c.restore(); }
+      line(c, 'M-60,10C-24,18 26,14 50,6', shade(a, 0.4), 5);
+    });
+    skin('M26,4C24,24 6,48 -16,56C-24,46 -12,24 4,8Z');
+  } },
+  parrotfish: { top: [14, -31, 4], draw(c, [a, b, d], blink) {
+    shape(c, 'M-40,-8C-52,-16 -62,-32 -80,-36C-70,-16 -70,16 -80,36C-62,32 -52,16 -40,9Z', a); shape(c, 'M-60,-14C-54,-6 -54,6 -60,14C-66,6 -66,-6 -60,-14Z', d, 0);
+    shape(c, 'M34,-24C18,-44 -20,-42 -38,-26L-34,-10L30,-16Z', b); shape(c, 'M4,24C-6,38 -26,36 -38,22L-32,10Z', b); line(c, 'M20,-36L16,-26M4,-40L2,-28M-12,-39L-12,-26M-26,-33L-24,-20', shade(b, -0.4), 2.2);
+    hull(c, 'M56,4C54,-16 32,-32 0,-29C-22,-27 -38,-12 -48,-7L-48,8C-38,12 -22,28 0,30C28,33 54,24 56,4Z', a, () => { scales(c, shade(a, -0.35)); shape(c, 'M22,-40C16,-14 16,14 24,40L80,40L80,-40Z', a, 0); line(c, 'M54,-6C42,-12 30,-10 20,-4M52,12C40,8 30,10 22,18', b, 5.5); });
+    dot(c, 17, -13, 4.6, d, 2); shape(c, 'M50,-3C58,-2 62,2 61,6L49,7ZM49,8L59,8C58,13 54,15 50,14Z', BONE, 2.6); eye(c, 33, -8, 7.5, { iris: '#ffd9a0', blink });
+    shape(c, 'M12,6C2,8 -12,18 -20,30C-6,30 10,24 16,14Z', shade(b, 0.1), 3);
+  } },
+  angelfish: { top: [20, -33, 16], draw(c, [a, b, d], blink) {
+    shape(c, 'M26,-30C6,-54 -30,-66 -76,-54C-58,-46 -44,-30 -38,-10L-10,-26Z', a); shape(c, 'M22,34C2,56 -30,68 -76,56C-58,48 -44,32 -38,10L-10,26Z', a); line(c, 'M18,-36C0,-52 -30,-60 -66,-54M14,40C-2,54 -30,62 -66,56', b, 3);
+    shape(c, 'M-38,-10C-50,-17 -60,-20 -70,-18C-65,-6 -65,6 -70,18C-60,20 -50,17 -38,10Z', b); line(c, 'M-46,-6L-62,-9M-47,0L-64,0M-46,6L-62,9', shade(b, -0.3), 2.2);
+    hull(c, 'M54,4C46,-24 18,-42 -8,-38C-30,-34 -42,-14 -44,0C-42,16 -28,36 -6,40C20,43 48,26 54,4Z', a, () => { scales(c, b, 14, 2.4); shape(c, 'M26,-50C20,-16 22,20 34,50L90,50L90,-50Z', b, 0); shape(c, 'M60,-16C46,-14 36,-20 30,-34L50,-50L80,-20Z', d, 0); line(c, 'M20,-12C24,0 24,8 20,18', d, 4); });
+    dot(c, 20, -31, 7, d, 2.4); dot(c, 20, -31, 2.6, '#7fc4ff'); eye(c, 35, -7, 7, { iris: '#ffb347', blink }); shape(c, 'M47,3C54,1 59,4 57,7C59,11 53,13 47,11Z', d, 2.4);
+    shape(c, 'M16,4C6,2 -8,8 -16,20C-4,24 10,20 18,12Z', b, 3);
+  } },
+  seahorse: { upright: true, top: [6, -56, -2], draw(c, [a, b, d], blink) {
+    shape(c, 'M-18,-8C-34,-14 -42,-2 -40,14C-32,16 -24,14 -18,10Z', d, 3); line(c, 'M-20,-2L-36,-2M-20,4L-37,7', b, 2);
+    tube(c, 'M4,46C10,66 -4,78 -16,72C-26,64 -16,52 -8,60', a, 7);
+    hull(c, 'M54,-34C40,-38 34,-42 26,-47C10,-60 -14,-52 -15,-31C-15,-14 -28,-2 -20,18C-14,34 -4,38 -2,54L10,54C12,42 27,28 23,8C20,-6 12,-12 18,-21C26,-25 40,-25 54,-26Z', a, () => { line(c, 'M-34,-12L30,-12M-36,-2L34,-2M-36,8L34,8M-34,18L34,18M-30,28L30,28M-26,38L26,38M-22,47L22,47M-20,-22L14,-19', b, 2.6); spots(c, 26, [-24, -56, 26, 48], 1.8, d); shape(c, 'M30,-6C10,-2 8,22 22,34L44,20Z', d, 0); });
+    shape(c, 'M-8,-49L-12,-62L-3,-57L2,-68L8,-56L16,-60L13,-48Z', b, 2.8); line(c, 'M50,-30L55,-30', INK, 2.4); eye(c, 13, -35, 6.6, { iris: d, blink });
+  } },
+  jelly: { upright: true, top: [0, -48, -8], draw(c, [a, b, d]) {
+    c.globalAlpha = 0.85; for (const [x, s, l] of [[-18, 1, 62], [-6, -1, 72], [7, 1, 74], [19, -1, 60]]) line(c, `M${x},2C${x + 14 * s},20 ${x - 14 * s},38 ${x + 7 * s},${l}`, d, 7);
+    for (let i = 0; i < 13; i++) { const x = -42 + i * 7; line(c, `M${x},10C${x + 3},20 ${x - 4},28 ${x + (i % 2 ? 2 : -2)},${30 + (i * 5) % 11}`, a, 1.8); } c.globalAlpha = 1;
+    hull(c, 'M-50,10C-56,-22 -34,-50 0,-50C34,-50 56,-22 50,10C44,18 36,10 28,15C20,20 10,11 0,16C-10,11 -20,20 -28,15C-36,10 -44,18 -50,10Z', a, () => { oval(c, -14, -30, 20, 11, d, 0, -0.4); for (const [x, y, r] of [[-22, -16, 0.4], [-7, -25, 0.1], [9, -25, -0.1], [24, -16, -0.4]]) { c.save(); c.translate(x, y); c.rotate(r); c.lineWidth = 5; c.strokeStyle = b; c.beginPath(); c.ellipse(0, 0, 6, 8, 0, 2.4, 7); c.stroke(); c.restore(); } line(c, 'M-34,8L-26,-4M-12,8L-9,-6M12,8L9,-6M34,8L26,-4', shade(a, 0.5), 1.8); }, 3.2);
+  } },
+  shrimp: { top: [26, -36, 16], draw(c, [a, b, d], blink) {
+    line(c, 'M46,-20C76,-34 80,4 52,34M44,-22C70,-50 40,-62 -6,-64', d, 2.4);
+    for (const [i, x] of [34, 24, 14, 4].entries()) line(c, `M${x},0C${x + 6},12 ${x + 2},20 ${x + 8 - i},28`, d, 3.2);
+    for (const [x, y] of [[-10, 8], [-20, 14], [-28, 22]]) shape(c, `M${x + 5},${y - 4}C${x + 12},${y + 8} ${x + 8},${y + 16} ${x + 2},${y + 18}C${x - 4},${y + 12} ${x - 4},${y + 4} ${x - 3},${y}Z`, b, 2.4);
+    shape(c, 'M-34,28C-50,30 -60,42 -58,54C-46,56 -34,48 -28,36ZM-30,34C-34,48 -28,60 -18,64C-12,54 -16,42 -24,32Z', d, 3);
+    hull(c, 'M56,-26C46,-30 38,-34 30,-36C6,-44 -20,-38 -34,-20C-46,-4 -46,20 -32,38C-24,34 -20,28 -20,24C-18,14 -8,8 4,8C22,8 40,4 48,-8L46,-16Z', a, () => { line(c, 'M8,-46C0,-26 2,-6 10,12', shade(a, -0.45), 3); line(c, 'M-10,-44C-14,-24 -10,-6 -2,10M-28,-34C-26,-18 -20,-4 -12,10M-46,-16C-36,-8 -28,2 -20,14M-50,6C-40,8 -30,14 -20,22', shade(a, -0.3), 2.4); spots(c, 22, [-40, -40, 44, 20], 1.6, d); });
+    dot(c, -8, -10, 3.4, '#5b2430'); line(c, 'M36,-24L42,-30', INK, 4); bead(c, 44, -32, 5.4, blink);
+  } },
+  horseshoe: { top: [6, -38, -4], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M-54,2L-112,16L-54,14Z', d, 3); for (const x of [-10, 4, 18, 32]) line(c, `M${x},10C${x + 5},18 ${x + 5},22 ${x + 1},27`, INK, 4.4);
+    hull(c, 'M-24,-14C-44,-16 -60,-2 -64,12C-50,20 -34,20 -22,16Z', b, () => line(c, 'M-30,-14C-36,-4 -36,6 -32,18', d, 3)); shape(c, 'M-34,-15L-41,-24L-42,-13ZM-46,-10L-55,-17L-54,-4Z', d, 2.4);
+    hull(c, 'M56,18C58,-14 32,-36 0,-36C-22,-34 -34,-16 -38,12C-28,20 44,26 56,18Z', a, () => { line(c, 'M52,14C44,-8 26,-22 4,-24C-10,-22 -20,-10 -26,10', b, 4); line(c, 'M-40,16C0,22 40,22 60,14', d, 5); spots(c, 14, [-26, -30, 46, 10], 1.7, d); });
+    shape(c, 'M4,-15C10,-22 22,-20 26,-12C20,-8 10,-9 4,-15Z', d, 2.6); if (!blink) dot(c, 18, -15, 2.4, BONE);
+  } },
+  conch: { top: [-6, -40, -10], draw(c, [a, b, d], blink) {
+    shape(c, 'M-34,26C-10,18 24,16 46,24C58,30 52,38 38,38L-26,38C-38,38 -42,30 -34,26Z', shade(d, 0.3)); shape(c, 'M-40,28L-56,34L-38,40Z', d, 3);
+    for (const [x, y] of [[50, 2], [62, 8]]) { tube(c, `M42,24C46,16 ${x - 3},14 ${x},${y}`, shade(d, 0.3), 3.6); eye(c, x, y - 3, 5, { iris: '#ffc94d', blink }); }
+    hull(c, 'M46,14C48,-6 38,-22 22,-28L18,-36L6,-32L-2,-40L-12,-32L-22,-34L-26,-24L-36,-22L-40,-12L-62,-6L-46,4C-36,20 -8,32 18,32C34,32 44,26 46,14Z', a, () => { line(c, 'M44,-4C20,-16 -20,-14 -54,0M46,8C20,0 -10,2 -40,16', b, 5); line(c, 'M22,-28C10,-22 0,-20 -8,-20M-12,-32C-18,-24 -26,-20 -38,-14', shade(a, -0.45), 2.6); shape(c, 'M56,-12C36,-8 20,8 14,36L60,40Z', b, 0); shape(c, 'M56,0C42,2 30,14 26,36L60,40Z', d, 0); });
+  } },
+  bluegill: { top: [16, -34, 14], draw(c, [a, b, d], blink) {
+    shape(c, 'M-40,-8C-52,-14 -60,-26 -72,-28C-66,-10 -66,10 -72,28C-60,26 -52,14 -40,9Z', d); shape(c, 'M22,-32L14,-48L6,-40L0,-52L-8,-42L-14,-50L-20,-38C-32,-40 -40,-26 -40,-14L-10,-22Z', d); shape(c, 'M0,30C-8,44 -24,44 -36,32C-40,24 -38,16 -36,10Z', d);
+    hull(c, 'M54,4C48,-20 26,-37 0,-35C-24,-32 -36,-14 -46,-8L-46,9C-36,14 -24,34 2,37C28,39 48,26 54,4Z', a, () => { shape(c, 'M70,10C40,8 24,14 4,40L40,60L80,40Z', b, 0); for (const x of [-34, -20, -6, 8]) line(c, `M${x + 4},-44C${x},-20 ${x},0 ${x + 4},26`, shade(a, -0.32), 6); line(c, 'M52,14C40,14 30,18 22,26M54,6C44,4 36,6 28,12', '#6fb3e8', 2.6); });
+    oval(c, 9, -5, 8, 6, INK, 0, 0.2); eye(c, 32, -8, 8, { iris: '#c9573a', blink }); line(c, 'M54,6C50,9 46,9 43,8', INK, 3); shape(c, 'M12,8C2,8 -10,16 -16,26C-4,28 10,22 16,14Z', shade(b, 0.25), 3);
+  } },
+  stonecrab: { top: [-2, -29, 0], long: true, draw(c, [a, b, d], blink) {
+    for (const s of [-1, 1]) for (const [i, x] of [16, 27, 37].entries()) tube(c, `M${x * s},14C${(x + 12) * s},${10 + i} ${(x + 16) * s},${20 + i} ${(x + 13 + i * 3) * s},36`, d, 4.4);
+    for (const s of [-1, 1]) { c.save(); c.scale(s, 1); if (s < 0) c.translate(-3, 2); tube(c, 'M38,-4C52,-4 58,-10 60,-18', a, 9); hull(c, 'M48,-20C44,-38 58,-52 74,-50C84,-46 86,-28 78,-16C68,-10 52,-10 48,-20Z', d, () => spots(c, 14, [48, -46, 84, -12], 1.7, b)); shape(c, 'M56,-46C56,-60 66,-70 76,-70C70,-62 70,-56 74,-49ZM76,-49C84,-54 88,-62 86,-70C96,-60 94,-46 82,-39Z', '#241a1c', 3); c.restore(); }
+    for (const x of [-14, 14]) { line(c, `M${x},-18L${x * 1.1},-29`, INK, 7); eye(c, x * 1.1, -31, 6, { iris: '#ffd27a', blink }); }
+    hull(c, 'M-50,-2C-48,-20 -26,-26 0,-26C26,-26 48,-20 50,-2C48,16 26,27 0,27C-26,27 -48,16 -50,-2Z', a, () => { spots(c, 60, [-48, -24, 48, 26], 2, b); shape(c, 'M-60,18C-20,28 20,28 60,18L60,40L-60,40Z', b, 0); line(c, 'M-22,-6C-14,2 -14,8 -20,14M22,-6C14,2 14,8 20,14', shade(a, -0.45), 3); }); line(c, 'M-8,17C-3,20 3,20 8,17', INK, 3);
+  } },
+  lobster: { top: [24, -26, 8], long: true, draw(c, [a, b, d], blink) {
+    tube(c, 'M50,-10C84,-26 88,-54 40,-66C10,-72 -30,-70 -66,-58', d, 2.6);
+    for (const [i, x] of [38, 26, 14, 2].entries()) tube(c, `M${x},10C${x + 14},14 ${x + 14},22 ${x + 9 - i * 3},36`, i % 2 ? d : a, 3);
+    for (const p of ['M-62,-2C-78,-14 -92,-14 -100,-6C-94,4 -80,8 -64,8Z', 'M-64,4C-80,4 -96,10 -100,20C-90,26 -74,22 -60,12Z', 'M-60,8C-70,18 -78,30 -74,38C-62,38 -54,24 -52,12Z']) shape(c, p, d, 3);
+    hull(c, 'M6,-22C-20,-28 -50,-20 -66,-4L-64,12C-46,10 -22,18 6,16Z', a, () => { line(c, 'M-6,-30C-12,-14 -12,4 -8,22M-22,-30C-28,-12 -28,4 -24,22M-38,-26C-44,-10 -44,4 -40,20M-53,-20C-58,-6 -58,6 -55,16', INK, 2.8); for (const x of [-14, -46]) dot(c, x, -6, 4.6, b, 1.6); });
+    hull(c, 'M54,-4C50,-20 26,-28 0,-24C-8,-10 -8,8 0,19C24,22 50,14 54,-4Z', a, () => { line(c, 'M20,-30C12,-14 12,6 18,24', shade(a, -0.5), 3); spots(c, 16, [0, -20, 48, 14], 2, b); });
+    shape(c, 'M36,-20C44,-34 52,-36 58,-34C52,-28 50,-20 48,-13Z', b, 3); line(c, 'M44,-10L50,-17', INK, 5); bead(c, 52, -18, 5.6, blink); tube(c, 'M52,-4C76,-12 100,-10 118,8', d, 4); tube(c, 'M50,2C60,6 66,4 72,10', b, 2);
+  } },
+  stingray: { top: [22, -28, 16], long: true, draw(c, [a, b, d], blink) {
+    tube(c, 'M-40,2C-64,-6 -82,10 -112,0', d, 3.6); shape(c, 'M-62,-2L-76,-12L-70,1Z', BONE, 2.4);
+    shape(c, 'M-34,4C-46,8 -52,16 -50,22C-40,22 -32,16 -26,10Z', d, 3);
+    hull(c, 'M60,2C46,-10 28,-20 8,-50C-2,-38 -22,-14 -48,0C-30,10 -14,18 2,40C18,24 44,14 60,2Z', a, () => { shape(c, 'M60,2C46,10 20,18 2,44L80,44Z', b, 0); line(c, 'M50,2C28,-4 0,-2 -44,0', shade(a, 0.3), 4); spots(c, 26, [-34, -34, 42, 22], 1.8, d); });
+    for (const [x, y] of [[33, -10], [35, 7]]) { oval(c, x - 9, y, 4.6, 3, INK, 0); dot(c, x, y, 7, a, 2.6); eye(c, x + 1, y, 5, { iris: '#ffdf8a', blink }); }
+  } },
+  softshell: { top: [54, -21, 10], long: true, draw(c, [a, b, d], blink) {
+    const foot = (p) => { shape(c, p, d, 3.2); };
+    foot('M20,-8C30,-22 24,-34 12,-38C4,-32 6,-18 8,-8Z'); foot('M-36,6C-50,4 -66,12 -68,22C-56,28 -40,22 -30,12Z');
+    hull(c, 'M34,-8C44,-14 52,-20 62,-18C70,-16 74,-13 90,-13L90,-6C78,-5 72,3 62,5C50,8 42,10 32,10Z', d, () => { line(c, 'M30,-2C46,-6 56,-8 66,-9M36,6C48,4 58,2 68,-2', b, 3); });
+    line(c, 'M87,-10L91,-9', INK, 2.4); eye(c, 64, -11, 4.8, { iris: '#ffd75e', blink }); line(c, 'M78,-4C70,0 66,1 60,1', INK, 2.4);
+    hull(c, 'M-52,8C-52,-16 -18,-28 8,-25C30,-23 42,-10 43,3C32,16 -30,20 -52,8Z', a, () => { for (const [x, y, r] of [[-28, -8, 8], [-8, -14, 9], [14, -12, 8], [28, -2, 6], [2, 1, 6], [-18, 4, 6], [-38, 4, 5]]) { dot(c, x, y, r, shade(d, -0.1)); dot(c, x, y, r * 0.45, a); } line(c, 'M-60,12C-30,24 30,18 50,4', b, 5); });
+    foot('M22,8C28,22 18,36 4,40C-6,36 -2,20 6,10Z'); line(c, 'M2,38L0,45M8,38L8,45M14,34L16,41', BONE, 3);
+  } },
+  burrfish: { top: [0, -43, -2], draw(c, [a, b, d], blink) {
+    shape(c, 'M-38,-7C-48,-10 -56,-16 -62,-14C-60,-4 -60,4 -62,14C-56,16 -48,10 -38,8Z', a); shape(c, 'M-24,-28C-32,-42 -44,-38 -44,-28C-40,-20 -34,-18 -30,-16Z', a, 3);
+    for (let i = 0; i < 15; i++) { const t = -2.9 + i * 0.42; if (Math.abs(t) < 0.5) continue; const x = Math.cos(t), y = Math.sin(t); shape(c, `M${x * 38 - y * 5},${y * 38 + x * 5}L${x * 55},${y * 55}L${x * 38 + y * 5},${y * 38 - x * 5}Z`, d, 2.6); }
+    hull(c, 'M46,6C46,-24 24,-42 0,-42C-26,-42 -42,-24 -42,0C-42,26 -24,43 2,43C28,43 46,28 46,6Z', a, () => { shape(c, 'M-60,20C-20,26 20,26 60,14L60,60L-60,60Z', d, 0); line(c, 'M34,-34C10,-34 -20,-30 -46,-14M40,-22C12,-24 -20,-18 -46,-2M10,-10C-10,-10 -28,-4 -44,8M8,4C-10,4 -26,10 -38,18', b, 4.4); });
+    for (const [x, y] of [[-20, -8], [-4, -22], [-18, 14], [2, 22], [14, -30], [-30, 26], [18, 32]]) shape(c, `M${x - 4},${y - 4}L${x - 13},${y - 1}L${x - 4},${y + 4}Z`, d, 2.2);
+    eye(c, 24, -11, 11.5, { iris: '#8fd694', blink }); shape(c, 'M40,5C48,3 52,7 49,10C52,14 46,17 40,15Z', shade(d, -0.15), 2.8); shape(c, 'M6,8C-4,2 -14,8 -16,18C-8,24 2,22 8,16Z', shade(a, 0.25), 3);
+  } },
+  bonnethead: { top: [48, -20, 8], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M-62,-4C-74,-14 -80,-32 -98,-42C-94,-22 -90,-6 -84,2C-90,8 -92,16 -90,22C-80,20 -70,10 -62,5Z', a); shape(c, 'M18,-16C10,-32 0,-44 -14,-46C-12,-34 -14,-24 -18,-14Z', d); shape(c, 'M-38,-10L-52,-20L-50,-7ZM-36,9L-50,18L-48,6Z', d, 3); shape(c, 'M22,14C18,26 8,36 -4,40C-6,30 0,20 6,12Z', shade(d, -0.3));
+    hull(c, 'M62,2C54,-14 40,-19 20,-20C-10,-22 -42,-10 -64,-5L-64,5C-42,10 -10,21 20,18C42,16 56,12 62,2Z', a, () => { shape(c, 'M-70,6C-20,10 20,6 70,2L70,40L-70,40Z', b, 0); spots(c, 20, [-46, -16, 40, 0], 1.6, d); line(c, 'M26,-8L23,6M33,-8L30,6M40,-7L37,5', shade(a, -0.5), 2.6); });
+    hull(c, 'M42,0C48,-13 64,-19 82,-16C98,-12 104,-4 103,1C101,8 90,12 74,13C58,14 46,10 42,0Z', a, () => { shape(c, 'M40,6C60,8 80,8 100,2L100,30L40,30Z', b, 0); spots(c, 8, [56, -13, 96, -3], 1.5, d); });
+    eye(c, 82, -7, 4.8, { iris: '#f0e6b0', slit: 0.34, blink }); line(c, 'M88,9C80,12 72,12 66,9', INK, 2.8);
+    shape(c, 'M20,8C20,24 8,40 -10,46C-12,34 -4,18 4,8Z', d);
+  } },
+  alligator: { top: [54, -25, 10], long: true, draw(c, [a, b, d], blink) {
+    const leg = (x, y, col) => { shape(c, `M${x - 9},${y}C${x - 12},${y + 14} ${x - 4},${y + 18} ${x - 4},${y + 24}L${x + 13},${y + 25}C${x + 12},${y + 18} ${x + 10},${y + 10} ${x + 10},${y}Z`, col, 3.2); line(c, `M${x + 3},${y + 24}l-1,-5M${x + 8},${y + 24}l-1,-5`, BONE, 2.2); };
+    leg(34, 6, shade(a, -0.4)); leg(-32, 6, shade(a, -0.4));
+    for (let i = 0; i < 13; i++) { const x = -106 + i * 11.4, y = -15 - Math.sin(Math.max(0, x + 80) / 112 * Math.PI) * 9 + (x < -80 ? 1 : 0); shape(c, `M${x - 6},${y + 8}L${x - 4},${y - 5}L${x + 6},${y + 7}Z`, d, 2.4); }
+    shape(c, 'M56,4C74,14 98,14 112,8L108,2L58,-4Z', b, 3); for (let i = 0; i < 6; i++) shape(c, `M${66 + i * 7.4},5l3,-7l3,7Z`, BONE, 1.6);
+    hull(c, 'M118,-3C114,-12 98,-11 72,-13C62,-26 46,-26 38,-17C14,-26 -22,-24 -46,-12C-74,-5 -98,-10 -122,-22C-110,2 -78,15 -46,17C-16,26 22,24 44,15C56,14 60,8 66,5C86,9 114,8 118,-3Z', a, () => { shape(c, 'M-130,2C-60,22 10,14 44,8L60,60L-130,60Z', b, 0); c.globalAlpha = 0.6; for (let x = -96; x < 40; x += 16) line(c, `M${x},-34L${x + 5},30`, d, 3.6); c.globalAlpha = 1; for (let y = -14; y < 6; y += 8) for (let x = -56; x < 34; x += 12) oval(c, x + (y % 16 ? 5 : 0), y, 4, 2.4, shade(a, 0.22)); });
+    for (let i = 0; i < 6; i++) shape(c, `M${70 + i * 7.6},5l3,7l3,-7Z`, BONE, 1.6);
+    oval(c, 109, -11, 5, 3.4, a, 2.4); dot(c, 110, -11.5, 1.5, INK); dot(c, 55, -20, 8.6, a, 3); eye(c, 56, -21, 6, { iris: '#ffd84d', slit: 0.24, blink });
+    leg(26, 12, a); leg(-42, 10, a);
+  } },
+  bass: { top: [18, -28, 8], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M-52,-7C-64,-14 -72,-28 -88,-32C-80,-12 -80,12 -88,30C-72,28 -62,14 -52,8Z', a); line(c, 'M-60,-6L-78,-18M-62,0L-80,0M-60,6L-78,17', d, 2.4);
+    shape(c, 'M18,-26L12,-42L4,-33L-2,-44L-8,-32L-14,-38L-16,-24Z', d); shape(c, 'M-16,-25C-22,-44 -40,-42 -46,-32L-42,-12Z', d); shape(c, 'M-18,20C-22,34 -38,36 -44,28L-40,10Z', d);
+    hull(c, 'M66,2C58,-12 38,-28 8,-28C-20,-27 -40,-12 -58,-7L-58,8C-40,11 -20,24 8,27C34,29 54,24 64,14Z', a, () => { shape(c, 'M-70,14C-30,12 20,14 70,4L70,50L-70,50Z', b, 0); for (let i = 0; i < 10; i++) oval(c, 34 - i * 10, 1 + (i % 2) * 2, 7.6, 5.4 - i * 0.2, d); scales(c, shade(a, -0.22), 12, 1.6); });
+    shape(c, 'M67,1C56,2 44,6 34,14C44,24 58,22 66,13Z', b, 3.2); line(c, 'M67,2C54,2 42,7 33,14', INK, 3.6); eye(c, 40, -9, 7.6, { iris: '#e0b54a', blink }); line(c, 'M20,-18C12,-6 14,10 22,20', shade(a, -0.5), 2.8);
+    shape(c, 'M14,6C4,6 -8,14 -12,24C0,26 12,20 18,13Z', shade(b, -0.12), 3);
+  } },
+  gar: { top: [44, -15, 6], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M-76,-7C-90,-18 -110,-16 -116,0C-112,16 -92,18 -76,9Z', a); spots(c, 9, [-110, -12, -80, 12], 3, d); shape(c, 'M-40,-14C-44,-32 -58,-36 -68,-28L-66,-8ZM-40,14C-46,30 -58,34 -68,26L-66,8Z', b, 3.2); spots(c, 8, [-64, -28, -46, 26], 2.4, d);
+    shape(c, 'M4,16C0,26 -10,30 -16,26L-10,14Z', b, 3);
+    hull(c, 'M124,-1C108,-6 86,-7 68,-9C46,-19 -6,-20 -46,-15L-80,-8L-80,10L-46,16C-6,21 44,20 66,12C86,8 108,7 124,4Z', a, () => { shape(c, 'M-90,8C-30,14 40,10 130,2L130,40L-90,40Z', b, 0); line(c, Array.from({ length: 24 }, (_, i) => `M${-96 + i * 9},-24l14,48`).join(''), shade(a, -0.22), 1.6); for (const [x, y, r] of [[-66, -2, 5], [-50, -8, 5.4], [-34, -2, 5], [-18, -11, 5], [-2, -3, 5.6], [14, -11, 4.6], [28, -3, 4.8], [-58, 7, 4], [-24, 8, 4], [6, 8, 4], [54, -9, 3], [76, -3, 2.6], [94, -2, 2]]) dot(c, x, y, r, d); });
+    line(c, 'M123,2C100,2 80,3 62,6', INK, 2.8); line(c, Array.from({ length: 7 }, (_, i) => `M${78 + i * 6.4},2l1.6,4`).join(''), BONE, 2.2); eye(c, 58, -5, 5.4, { iris: '#f0c75a', blink }); shape(c, 'M34,6C26,8 18,14 16,22C26,24 34,18 38,12Z', b, 3);
+  } },
+  goliath: { top: [6, -40, 0], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M-48,-10C-64,-22 -84,-18 -88,2C-86,22 -64,26 -48,12Z', a); spots(c, 14, [-82, -14, -56, 16], 2.2, b);
+    shape(c, 'M22,-34L14,-50L6,-42L-2,-54L-10,-43L-18,-50L-22,-40C-36,-46 -48,-30 -48,-16L-10,-26Z', a); shape(c, 'M-10,34C-16,48 -36,46 -44,30L-40,14Z', a);
+    hull(c, 'M66,12C66,-6 50,-20 34,-29C12,-46 -24,-42 -44,-16L-54,-6L-54,10C-42,22 -22,40 10,41C40,41 64,32 66,12Z', a, () => { shape(c, 'M-60,26C-10,40 30,36 70,20L70,60L-60,60Z', d, 0); c.globalAlpha = 0.4; for (const x of [-40, -20, 0, 20]) line(c, `M${x + 8},-52C${x - 4},-20 ${x + 6},10 ${x - 2},44`, b, 8); c.globalAlpha = 1; spots(c, 70, [-48, -38, 62, 30], 2.4, b); });
+    line(c, 'M68,11C56,12 44,16 36,24', INK, 4); shape(c, 'M66,14C58,26 48,30 38,27C46,20 56,15 66,14Z', d, 3); eye(c, 38, -11, 6.4, { iris: '#e7c96f', blink }); line(c, 'M18,-20C8,-6 8,14 20,28', shade(a, -0.5), 3); shape(c, 'M10,10C-4,4 -20,12 -22,26C-10,34 6,28 14,20Z', d, 3.2); spots(c, 6, [-16, 12, 6, 26], 1.8, b);
+  } },
+  moray: { top: [58, -22, 10], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M46,-14C30,-26 0,-32 -28,-28C-58,-24 -90,-20 -106,2L-70,4L10,6Z', d); line(c, Array.from({ length: 12 }, (_, i) => `M${34 - i * 11},${-18 - Math.sin(i / 4) * 4}l-4,-7`).join(''), shade(d, -0.4), 2);
+    hull(c, 'M92,-9C86,-20 66,-24 46,-17C20,-8 -8,-26 -40,-20C-66,-14 -88,-4 -110,4C-88,14 -62,16 -38,12C-10,8 16,24 44,20C60,18 68,14 72,7L66,1L92,-4Z', a, () => { shape(c, 'M-120,8C-60,14 0,8 80,18L80,50L-120,50Z', b, 0); spots(c, 40, [-90, -20, 80, 16], 1.6, d); });
+    shape(c, 'M66,1C78,-1 86,-2 92,-3C92,8 82,14 66,13Z', '#7a2a35', 3); shape(c, 'M66,8C76,9 84,8 90,5C88,14 76,19 62,17Z', a, 3); for (const x of [72, 78, 84]) shape(c, `M${x},-1l2,6l2,-6Z`, BONE, 1.4);
+    eye(c, 72, -12, 5.2, { iris: '#bfe3ff', blink }); oval(c, 36, 0, 4.4, 5.4, INK); tube(c, 'M88,-9L93,-14', b, 1.4);
+  } },
+  lionfish: { top: [28, -27, 14], draw(c, [a, b, d], blink) {
+    const spine = (x, y, tx, ty) => { line(c, `M${x},${y}L${tx},${ty}`, INK, 6.4); line(c, `M${x},${y}L${tx},${ty}`, a, 2.8); const m = (t) => [x + (tx - x) * t, y + (ty - y) * t]; for (const t of [0.3, 0.55, 0.8]) { const [p, q] = m(t), [r, s] = m(t + 0.1); line(c, `M${p},${q}L${r},${s}`, b, 3); } };
+    for (const [x, tx, ty] of [[26, 34, -58], [17, 20, -68], [8, 5, -72], [-1, -10, -70], [-10, -25, -64], [-18, -38, -54]]) spine(x, -20, tx, ty);
+    shape(c, 'M-42,-7C-54,-14 -62,-24 -76,-24C-70,-8 -70,10 -76,26C-62,24 -54,14 -42,8Z', a); line(c, 'M-52,-10L-54,12M-61,-15L-63,17M-69,-18L-70,19', b, 3); shape(c, 'M-22,-20C-32,-34 -44,-30 -44,-8Z', a, 3); shape(c, 'M-20,20C-30,36 -44,32 -44,8Z', a, 3);
+    hull(c, 'M56,4C50,-14 32,-26 8,-25C-14,-24 -34,-12 -48,-7L-48,8C-34,12 -14,24 8,26C34,27 52,18 56,4Z', a, () => { for (const [x, w] of [[-40, 4], [-31, 3], [-22, 5.4], [-12, 3], [-2, 6], [9, 3], [18, 5], [29, 3.4], [44, 3.4]]) line(c, `M${x + 3},-40C${x - 4},-14 ${x + 6},10 ${x},40`, b, w); });
+    for (const [tx, ty] of [[-30, 6], [-34, 20], [-28, 35], [-16, 47], [0, 54], [15, 52]]) spine(12, 8, tx, ty);
+    line(c, 'M30,-20C26,-32 32,-38 38,-40', b, 4); eye(c, 34, -7, 7, { iris: d, blink }); line(c, 'M56,6C50,11 44,12 39,10', INK, 3.2); line(c, 'M44,15L46,22M38,16L38,23', b, 3.2);
+  } },
+  octopus: { upright: true, top: [-6, -66, -10], draw(c, [a, b, d], blink) {
+    const arm = (p, col, dots) => { tube(c, p, col, 9); for (const [x, y] of dots) dot(c, x, y, 2.3, b); };
+    arm('M-14,2C-40,8 -60,24 -58,46C-54,60 -40,56 -42,46', shade(a, -0.3), []); arm('M14,2C40,8 62,22 62,44C58,60 44,56 46,46', shade(a, -0.3), []);
+    arm('M-8,6C-28,22 -44,40 -36,62C-28,74 -16,64 -24,56', a, [[-24, 24], [-31, 36], [-35, 48], [-31, 61]]); arm('M8,6C26,20 42,40 36,62C28,74 16,66 23,57', a, [[24, 24], [32, 36], [35, 49], [30, 62]]);
+    arm('M-2,8C-14,30 -14,52 -4,72', a, [[-9, 26], [-12, 39], [-11, 52]]); arm('M6,8C10,30 20,46 10,74', a, [[9, 24], [13, 38], [15, 50]]);
+    hull(c, 'M-24,10C-36,0 -30,-12 -28,-20C-42,-44 -28,-70 -2,-70C26,-70 38,-46 24,-20C32,-10 32,4 22,12C8,20 -12,18 -24,10Z', a, () => { spots(c, 34, [-34, -66, 32, 8], 2.6, d); oval(c, -10, -52, 14, 9, shade(a, 0.22), 0, -0.5); shape(c, 'M-40,6C-10,16 10,16 40,4L40,30L-40,30Z', b, 0); });
+    for (const x of [-9, 15]) { dot(c, x, -14, 9, a, 3); eye(c, x + 1, -15, 7, { iris: '#f6d66b', slit: -0.24, blink }); } line(c, 'M0,2C4,5 9,5 13,2', INK, 2.8);
+  } },
+  dolphin: { top: [44, -26, 14], long: true, draw(c, [a, b, d], blink) {
+    shape(c, 'M-70,-2C-84,-10 -96,-26 -112,-26C-106,-12 -100,0 -96,4C-102,10 -106,18 -104,26C-92,24 -80,14 -70,8Z', d); shape(c, 'M10,-26C2,-38 -10,-50 -28,-52C-20,-40 -22,-30 -26,-20Z', d); shape(c, 'M20,14C14,28 4,38 -8,40C-10,30 -2,18 6,10Z', shade(d, -0.3));
+    hull(c, 'M96,4C92,-2 82,-5 70,-6C58,-24 28,-31 2,-28C-30,-24 -56,-8 -78,-2L-76,8C-50,10 -22,24 10,24C40,24 60,19 70,13C84,14 95,11 96,4Z', a, () => { shape(c, 'M-90,10C-40,8 20,18 48,8C60,2 80,4 100,5L100,50L-90,50Z', b, 0); shape(c, 'M70,-30C40,-34 -10,-36 -50,-14C-10,-20 30,-20 56,-12Z', d, 0); });
+    line(c, 'M95,5C82,5 70,6 60,2', INK, 3); eye(c, 51, -4, 4.8, { iris: '#3a2c28', blink }); line(c, 'M40,3C44,1 46,-1 47,-2', d, 2.4); shape(c, 'M28,12C28,28 16,42 0,46C-4,36 4,20 12,10Z', d);
+  } },
+};
+
+// Everyone is an individual: a bit longer, a bit rounder.
+const stretch = (g, upright) => { const long = 0.93 + 0.14 * g.length / 100, fat = 0.88 + 0.24 * g.heft / 100; return upright ? [fat, long] : [long, fat]; };
+
+/** Draw an animal at the origin. opts: blink, hat */
 export function drawCreature(ctx, genes, { blink = false, hat = false } = {}) {
-  const b = BODIES[genes.body] || BODIES.fish;
-  const [c1, c2, c3] = [COLORS[genes.c1], COLORS[genes.c2], COLORS[genes.c3]];
-  const long = 0.84 + 0.36 * genes.length / 100, fat = 0.82 + 0.38 * genes.heft / 100;
-  const [sx, sy] = b.upright ? [fat, long] : [long, fat];
-  const at = ([x, y]) => [x * sx, y * sy];
-  const put = (p, fn, angle = 0, k = 1) => { ctx.save(); ctx.translate(...at(p)); ctx.rotate(angle * Math.PI / 180); ctx.scale(k, k); fn(); ctx.restore(); };
-  const belly = [b.belly[0] * sx, b.belly[1] * sy, b.belly[2] * sx];
-  const front = genes.body === 'crab';
-  ctx.save();
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-
-  // Behind the body
-  const far = shade(c3, -0.35);
-  if (SIDES[genes.sides]) put([b.side[0] + 12, b.side[1] - 6], () => SIDES[genes.sides](ctx, far, shade(c2, -0.35)));
-  if (genes.body === 'jelly') for (const [i, x] of [-26, -9, 9, 26].entries()) tube(ctx, `M${x * sx},4C${x * sx + 8},24 ${x * sx - 8},36 ${x * sx + (i % 2 ? 5 : -5)},${56 + (i % 2) * 9}`, i % 2 ? c2 : shade(c1, 0.25), 3.6);
-  if (genes.body === 'crab') {
-    if (genes.sides !== 'legs') BELLY.legs(ctx, shade(c1, -0.2), belly);
-    for (const s of [-1, 1]) { ctx.save(); ctx.translate(44 * sx * s, -8 * sy); ctx.scale(s, 1); tube(ctx, 'M-6,4C8,4 10,-6 13,-14', c1, 6); shape(ctx, 'M8,-14C4,-28 12,-38 22,-36L19,-26L28,-34C35,-26 28,-10 18,-9C13,-9 9,-10 8,-14Z', c1, 3.2); ctx.restore(); }
+  const k = ANIMALS[genes.species] ?? ANIMALS.manatee;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.scale(...stretch(genes, k.upright));
+  k.draw(ctx, toneOf(genes), blink);
+  if (hat) { // straw, from a gift shop
+    ctx.translate(k.top[0], k.top[1]); ctx.rotate(k.top[2] * Math.PI / 180);
+    oval(ctx, 0, 1, 27, 6.5, '#e2bf6f', 3.2); shape(ctx, 'M-15,0C-15,-22 15,-22 15,0C6,4 -6,4 -15,0Z', '#f0d28a', 3.2); line(ctx, 'M-14.5,-4C-5,0 5,0 14.5,-4', '#ff6f91', 5); line(ctx, 'M-8,-13L8,-13', '#c99f4c', 1.8);
   }
-  put(b.tail, () => TAILS[genes.tail](ctx, c3, c2), b.tail[2]);
-  put(b.top, () => TOPPERS[genes.topper](ctx, c3, c2));
-  if (BELLY[genes.sides]) BELLY[genes.sides](ctx, c3, belly, shade(c3, -0.25));
-
-  // Body: colour, pattern, a hard paper shadow, then the ink line
-  const body = new Path2D(); body.addPath(new Path2D(b.d), new DOMMatrix([sx, 0, 0, sy, 0, 0]));
-  ctx.save(); ctx.clip(body);
-  ctx.fillStyle = c1; ctx.fillRect(-120, -110, 240, 220);
-  PATTERNS[genes.pattern](ctx, c2);
-  ctx.globalAlpha = 0.2;
-  const low = new Path2D(); low.addPath(new Path2D('M-130,-120H130V120H-130Z')); low.addPath(new Path2D(b.d), new DOMMatrix([sx, 0, 0, sy, 5, -8]));
-  ctx.fillStyle = INK; ctx.fill(low, 'evenodd');
-  ctx.globalAlpha = 1; ctx.restore();
-  shape(ctx, body, null, 3.8);
-
-  if (genes.body === 'snail') {
-    ctx.save(); ctx.translate(-14 * sx, -4 * sy); ctx.scale(sx, sy);
-    dot(ctx, 0, 0, 32, c2, 3.6); line(ctx, 'M24,8C18,26 -16,26 -20,2C-22,-18 8,-22 13,-4C15,8 -4,12 -7,2C-8,-3 -3,-6 1,-4', shade(c2, -0.55), 4); ctx.restore();
-  }
-  if (genes.body === 'shrimp') line(ctx, `M${2 * sx},${-37 * sy}C${-6 * sx},${-20 * sy} ${-2 * sx},${-6 * sy} ${4 * sx},${5 * sy}M${-18 * sx},${-29 * sy}C${-20 * sx},${-12 * sy} ${-16 * sx},0 ${-8 * sx},${9 * sy}M${-36 * sx},${-12 * sy}C${-30 * sx},0 ${-28 * sx},${10 * sy} ${-20 * sx},${18 * sy}`, shade(c1, -0.5), 2.6);
-  if (genes.body === 'grouper') line(ctx, `M${8 * sx},${-20 * sy}C${-2 * sx},${-4 * sy} ${0},${14 * sy} ${12 * sx},${26 * sy}`, shade(c1, -0.5), 3);
-  if (genes.body === 'puffer') for (let i = 0; i < 9; i++) { const a = 2 + i * 0.42; const [x, y] = [Math.cos(a) * 30 * sx, Math.sin(a) * 29 * sy]; line(ctx, `M${x},${y}l${Math.cos(a) * 6},${Math.sin(a) * 6}`, shade(c1, -0.55), 2.6); }
-
-  if (SIDES[genes.sides]) put(b.side, () => SIDES[genes.sides](ctx, c3, c2));
-  const [ex, ey] = at(b.eye), [mx, my] = at(b.mouth);
-  mouth(ctx, genes.mouth, [mx, my], c3);
-  eyes(ctx, genes.eyes, [ex, ey, b.eye[2]], blink, front);
-  if (hat) put([b.top[0] + (b.upright || front ? 2 : 8), b.top[1] + 4], () => {
-    shape(ctx, 'M-15,2L3,-36L17,2C8,7 -6,7 -15,2Z', '#f49ab0', 3.4); line(ctx, 'M-7,-8L10,-14M-2,-20L6,-23', '#fff7dc', 4); dot(ctx, 3, -37, 6, '#f2c14e', 3);
-  }, 12);
   ctx.restore();
 }
 
 // ---- Sprites: draw once, then bend the picture. Cheap enough for forty of them. ----
 const BOX = { w: 240, h: 264 }, LONG = { w: 328, h: 264 };
-/** Room to draw one in. Eels and squid need more of it. */
-export const boxOf = (genes) => (genes.body === 'eel' || genes.body === 'squid' ? LONG : BOX);
+/** Room to draw one in. The long ones need more of it. */
+export const boxOf = (genes) => (ANIMALS[genes.species]?.long ? LONG : BOX);
 const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
 
 export function sprite(genes, scale, opts) {
@@ -229,45 +283,42 @@ export function extent(genes, opts = {}) {
   if (extents.size > 300) extents.clear();
   extents.set(key, e); return e;
 }
-// In the maker, look at the part being chosen rather than the whole animal.
-const CLOSE_UP = { mouth: [-6, 0, 74], eyes: [-8, -8, 86], tail: [-22, 0, 104], topper: [0, -14, 104] };
-function closeUp(genes, part) {
-  const b = BODIES[genes.body] || BODIES.fish, [dx, dy, w] = CLOSE_UP[part], long = 0.84 + 0.36 * genes.length / 100, fat = 0.82 + 0.38 * genes.heft / 100, [sx, sy] = b.upright ? [fat, long] : [long, fat];
-  const [ax, ay, angle = 0] = b[{ mouth: 'mouth', eyes: 'eye', tail: 'tail', topper: 'top' }[part]], a = part === 'tail' ? angle * Math.PI / 180 : 0;
-  return { cx: ax * sx + dx * Math.cos(a) - dy * Math.sin(a), cy: ay * sy + dx * Math.sin(a) + dy * Math.cos(a), w, h: w * 0.8 };
-}
-/** A portrait that fills its frame. `part` zooms in on one feature. */
-export function thumb(genes, px, { part, ...opts } = {}) {
+/** A portrait that fills its frame. */
+export function thumb(genes, px, opts = {}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const c = canvasOf(px * dpr, px * dpr * 0.87), x = c.getContext('2d');
-  const e = CLOSE_UP[part] ? closeUp(genes, part) : extent(genes, opts), k = Math.min(c.width * 0.94 / e.w, c.height * 0.94 / e.h);
+  const e = extent(genes, opts), k = Math.min(c.width * 0.94 / e.w, c.height * 0.94 / e.h);
   x.translate(c.width / 2, c.height / 2); x.scale(k, k); x.translate(-e.cx, -e.cy);
   drawCreature(x, genes, opts);
   return c;
 }
 
 // ---- Scenery. Origin is where it meets the sand; about 100-190 units tall. ----
-const P = { green: '#8fb94b', deep: '#3f8f5f', teal: '#2fa39a', coral: '#e8553d', pink: '#f49ab0', mustard: '#f2c14e', bone: '#f6e7c1', plum: '#6b4a5e', violet: '#8a6fd1', grey: '#a9a3b8' };
+const P = { green: '#7fae4b', deep: '#3f7f56', teal: '#2f958c', coral: '#e0614a', pink: '#ff7f9f', gold: '#e8b04a', bone: '#f3e6c4', wood: '#8a6446', violet: '#8567c4', grey: '#96a3a8', orange: '#f0893a' };
 
 export const PLANT_ART = {
-  kelp: (c) => { for (const [x, h, col] of [[-22, 150, P.deep], [18, 170, P.green], [0, 195, P.deep]]) { line(c, `M${x},0C${x - 12},-${h * 0.35} ${x + 12},-${h * 0.7} ${x},-${h}`, INK, 6); for (let i = 1; i < 8; i++) { const y = -h * i / 8, s = i % 2 ? 1 : -1; shape(c, `M${x},${y}C${x + 12 * s},${y - 14} ${x + 30 * s},${y - 12} ${x + 34 * s},${y - 24}C${x + 18 * s},${y - 30} ${x + 4 * s},${y - 18} ${x},${y}Z`, col, 3); } } },
-  fern: (c) => { for (const [a, h] of [[-0.55, 95], [-0.2, 125], [0.18, 130], [0.55, 95]]) { c.save(); c.rotate(a); line(c, `M0,0L0,-${h}`, INK, 5); for (let i = 1; i < 10; i++) { const y = -h * i / 10, w = 24 * (1 - i / 12); shape(c, `M0,${y}Q-${w},${y - 4} -${w},${y - 13}Q-6,${y - 14} 0,${y}Q6,${y - 14} ${w},${y - 13}Q${w},${y - 4} 0,${y}Z`, P.teal, 2.6); } c.restore(); } },
-  bulbs: (c) => { for (const [x, h, r] of [[-30, 70, 13], [-10, 118, 16], [14, 88, 13], [34, 124, 15]]) { line(c, `M${x * 0.4},0C${x},-${h * 0.4} ${x * 0.8},-${h * 0.7} ${x},-${h}`, INK, 5); dot(c, x, -h, r, P.mustard, 3.4); dot(c, x - r * 0.3, -h - r * 0.35, r * 0.28, '#fff7dc'); } },
-  fan: (c) => { tube(c, 'M0,0L0,-34', P.coral, 8); shape(c, 'M0,-24C-40,-34 -70,-74 -58,-112C-46,-108 -44,-128 -28,-134C-18,-124 -8,-146 4,-144C14,-134 26,-144 36,-130C50,-128 48,-112 60,-108C70,-72 38,-34 0,-24Z', P.coral); line(c, 'M0,-28L-44,-100M0,-28L-16,-124M0,-28L16,-130M0,-28L46,-98M-24,-66L-52,-82M24,-66L54,-78', shade(P.coral, -0.4), 3); },
-  grass: (c) => { for (let i = -5; i <= 5; i++) { const h = 74 + ((i * 37) % 40 + 40) % 40, x = i * 8; shape(c, `M${x - 5},2C${x - 8},-${h * 0.5} ${x + i * 3},-${h * 0.8} ${x + i * 5},-${h}C${x + i * 4 + 6},-${h * 0.7} ${x + 7},-${h * 0.4} ${x + 5},2Z`, i % 2 ? P.green : '#b9c653', 3); } },
-  anemone: (c) => { for (let i = -5; i <= 5; i++) tube(c, `M${i * 6},-34C${i * 9},-60 ${i * 10 + 6},-66 ${i * 12},-${98 - Math.abs(i) * 7}`, i % 2 ? P.pink : '#f7c3cd', 8); shape(c, 'M-36,2C-30,-14 -40,-34 -36,-42C-20,-34 20,-34 36,-42C40,-34 30,-14 36,2Z', P.violet); },
+  grass: (c) => { for (let i = -5; i <= 5; i++) { const h = 84 + ((i * 37) % 60 + 60) % 60, x = i * 8; shape(c, `M${x - 5},2C${x - 8},-${h * 0.5} ${x + i * 3},-${h * 0.8} ${x + i * 5},-${h}C${x + i * 4 + 6},-${h * 0.7} ${x + 7},-${h * 0.4} ${x + 5},2Z`, i % 2 ? P.green : P.deep, 3); } },
+  mangrove: (c) => {
+    for (const [a, b, h] of [[-52, -30, 60], [-30, -16, 52], [-12, -4, 44], [14, 4, 44], [32, 16, 52], [54, 30, 60]]) tube(c, `M${a},2C${a},-${h * 0.6} ${b},-${h} 0,-${h + 12}`, P.wood, 5);
+    tube(c, 'M0,-58C-4,-80 4,-96 0,-118M0,-90C10,-98 18,-104 26,-116', P.wood, 6);
+    for (const [x, y, r, k] of [[-30, -118, -0.7, 1], [-14, -142, -0.3, 1.1], [8, -148, 0.2, 1.1], [30, -132, 0.7, 1], [44, -112, 1.2, 0.9], [-42, -96, -1.3, 0.9], [2, -116, 0, 0.9]]) { c.save(); c.translate(x, y); c.rotate(r); c.scale(k, k); shape(c, 'M0,16C-15,6 -13,-16 0,-24C13,-16 15,6 0,16Z', r > 0 ? P.green : P.deep, 3); line(c, 'M0,12L0,-16', shade(P.deep, -0.4), 1.8); c.restore(); }
+  },
+  fan: (c) => { tube(c, 'M0,0L0,-34', P.violet, 7); shape(c, 'M0,-24C-40,-34 -70,-74 -58,-112C-46,-108 -44,-128 -28,-134C-18,-124 -8,-146 4,-144C14,-134 26,-144 36,-130C50,-128 48,-112 60,-108C70,-72 38,-34 0,-24Z', P.violet); line(c, 'M0,-28L-44,-100M0,-28L-16,-124M0,-28L16,-130M0,-28L46,-98M-24,-66L-52,-82M24,-66L54,-78M-10,-76L-34,-116M12,-84L32,-116', shade(P.violet, 0.35), 2.8); },
+  sargassum: (c) => { for (const [x, h, s] of [[-20, 128, -1], [16, 146, 1], [0, 172, -1]]) { line(c, `M${x * 0.5},0C${x - 14 * s},-${h * 0.35} ${x + 14 * s},-${h * 0.7} ${x},-${h}`, INK, 6.4); line(c, `M${x * 0.5},0C${x - 14 * s},-${h * 0.35} ${x + 14 * s},-${h * 0.7} ${x},-${h}`, '#8a6a2c', 2.6); for (let i = 1; i < 9; i++) { const y = -h * i / 8.6, q = i % 2 ? 1 : -1; shape(c, `M${x},${y}C${x + 8 * q},${y - 12} ${x + 22 * q},${y - 14} ${x + 30 * q},${y - 10}C${x + 22 * q},${y + 1} ${x + 10 * q},${y + 4} ${x},${y}Z`, i % 3 ? '#c39a3c' : '#a47c2c', 2.6); dot(c, x - 9 * q, y - 4, 5, '#e6c566', 2.4); } } },
+  coontail: (c) => { for (const [a, h] of [[-0.42, 104], [-0.12, 142], [0.16, 128], [0.46, 98]]) { c.save(); c.rotate(a); line(c, `M0,0L0,-${h}`, INK, 5); for (let i = 1; i < 11; i++) { const y = -h * i / 10, w = 21 - i * 1.1; line(c, `M${-w},${y - 9}Q-6,${y + 3} 0,${y}Q6,${y + 3} ${w},${y - 9}`, INK, 6.4); line(c, `M${-w},${y - 9}Q-6,${y + 3} 0,${y}Q6,${y + 3} ${w},${y - 9}`, i % 2 ? P.teal : P.deep, 3.2); } c.restore(); } },
+  anemone: (c) => { for (let i = -5; i <= 5; i++) { const x = i * 12, y = -98 + Math.abs(i) * 7; tube(c, `M${i * 6},-34C${i * 9},-60 ${i * 10 + 6},-66 ${x},${y}`, i % 2 ? '#d9c9a8' : '#efe2c6', 7); dot(c, x, y, 5.4, P.pink, 2.4); } shape(c, 'M-36,2C-30,-14 -40,-34 -36,-42C-20,-34 20,-34 36,-42C40,-34 30,-14 36,2Z', P.coral); },
 };
 
 export const DECOR_ART = {
-  toaster: (c) => { shape(c, 'M-34,-46C-34,-74 -8,-74 -8,-58L-8,-46ZM2,-46L2,-60C2,-76 32,-76 30,-46Z', '#c98a4b'); shape(c, 'M-50,0L-50,-42C-50,-54 -44,-58 -34,-58L34,-58C44,-58 50,-54 50,-42L50,0Z', P.grey); shape(c, 'M50,-40L60,-40L60,-30L50,-30Z', INK, 2); dot(c, 30, -16, 7, P.coral, 3); line(c, 'M-38,-14L10,-14M-38,-24L10,-24', shade(P.grey, -0.4), 3); line(c, 'M-50,-8C-74,-4 -66,-30 -84,-24', INK, 4); },
-  gnome: (c) => { shape(c, 'M-24,0C-30,-30 -20,-44 0,-44C20,-44 30,-30 24,0Z', P.teal); shape(c, 'M-18,-42C-24,-20 -8,-8 0,-6C8,-8 24,-20 18,-42Z', P.bone); shape(c, 'M-20,-46C-18,-66 18,-66 20,-46C14,-38 -14,-38 -20,-46Z', '#efb08c'); dot(c, 0, -47, 5, '#e58a72', 2.6); dot(c, -8, -53, 2.2, INK); dot(c, 8, -53, 2.2, INK); shape(c, 'M-25,-56C-14,-62 14,-62 25,-56L6,-112Z', P.coral); shape(c, 'M-28,2C-26,-8 -4,-8 -3,2ZM3,2C4,-8 26,-8 28,2Z', INK, 0); },
-  castle: (c) => { shape(c, 'M-46,0L-46,-84L-36,-84L-36,-74L-28,-74L-28,-84L-18,-84L-18,-50L18,-50L18,-100L28,-100L28,-90L36,-90L36,-100L46,-100L46,0Z', '#b79ac0'); shape(c, 'M-14,0L-14,-20C-14,-36 14,-36 14,-20L14,0Z', INK, 2); dot(c, -32, -56, 5, INK); dot(c, 32, -70, 5, INK); line(c, 'M32,-100L32,-126', INK, 4); shape(c, 'M32,-126L54,-118L32,-110Z', P.coral, 3); line(c, 'M-40,-30L-28,-30M22,-36L36,-36M-30,-18L-20,-18', shade('#b79ac0', -0.35), 3); },
-  cone: (c) => { shape(c, 'M-38,0L-38,-10L38,-10L38,0Z', '#d9632b'); shape(c, 'M-26,-10L-6,-84C-4,-90 4,-90 6,-84L26,-10Z', '#f28f3b'); shape(c, 'M-19,-36L-13,-56L13,-56L19,-36Z', P.bone, 3); },
-  toilet: (c) => { shape(c, 'M-46,-52L-46,-104L-14,-104L-14,-52Z', '#e9e4f0'); shape(c, 'M-50,-104L-50,-113L-10,-113L-10,-104Z', '#fff7dc'); shape(c, 'M-40,0C-30,-14 -40,-26 -44,-52L44,-52C44,-28 18,-24 14,-14C12,-6 20,-4 22,0Z', '#e9e4f0'); shape(c, 'M-46,-52C-46,-62 46,-62 48,-52C46,-44 -44,-44 -46,-52Z', '#fff7dc'); line(c, 'M-40,-94L-30,-94', P.mustard, 5); },
-  disco: (c) => { dot(c, 0, -46, 42, '#c9bfe0', 3.8); c.save(); c.beginPath(); c.arc(0, -46, 41, 0, TAU); c.clip(); for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) { const v = (x * 5 + y * 3) % 7; if (v < 4) { c.fillStyle = [P.pink, '#fff7dc', P.teal, P.mustard][v]; c.fillRect(-46 + x * 11, -88 + y * 11, 9, 9); } } c.restore(); dot(c, 0, -46, 42, null, 3.8); shape(c, 'M-8,-86L8,-86L6,-96L-6,-96Z', P.plum); },
-  sign: (c) => { line(c, 'M0,0L0,-60', INK, 11); line(c, 'M0,0L0,-60', '#b08968', 5); c.save(); c.rotate(-0.07); shape(c, 'M-54,-118L54,-118L54,-54L-54,-54Z', P.bone); c.fillStyle = INK; c.font = '700 24px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.fillText('NO FISHING', 0, -90); c.font = '500 15px "Barlow Condensed", sans-serif'; c.fillText('(please)', 0, -70); c.restore(); },
-  boot: (c) => { shape(c, 'M-28,-92L16,-92L18,-38C34,-34 52,-28 50,-8L-30,-8Z', '#8d5f45'); shape(c, 'M-34,0L-34,-10L54,-10L54,0Z', INK, 2); shape(c, 'M-32,-96L20,-96L20,-84L-32,-84Z', '#a97a58'); line(c, 'M2,-72L16,-66M2,-60L17,-54M4,-48L18,-42', P.bone, 3.4); },
-  anchor: (c) => { c.save(); c.translate(0, -4); c.rotate(0.24); tube(c, 'M0,-92L0,-8', P.grey, 9); tube(c, 'M-26,-76L26,-76', P.grey, 8); tube(c, 'M-44,-36C-42,-8 -18,-4 0,-4C18,-4 42,-8 44,-36', P.grey, 9); dot(c, 0, -102, 10, null, 9); c.strokeStyle = P.grey; c.lineWidth = 4; c.beginPath(); c.arc(0, -102, 10, 0, TAU); c.stroke(); c.restore(); },
+  flamingo: (c) => { line(c, 'M-4,0L-4,-56M12,0L12,-56', INK, 6); line(c, 'M-4,0L-4,-56M12,0L12,-56', P.grey, 2.4); shape(c, 'M-46,-62C-40,-84 0,-92 24,-74C34,-64 28,-50 8,-48C-14,-46 -34,-50 -46,-62Z', P.pink); line(c, 'M-28,-62C-16,-56 0,-58 12,-66M-22,-70C-12,-66 -2,-68 6,-74', shade(P.pink, -0.35), 3); tube(c, 'M20,-70C46,-78 34,-104 22,-112C10,-124 22,-140 36,-134', P.pink, 7); shape(c, 'M28,-144C40,-148 50,-140 48,-130C44,-122 30,-124 27,-132Z', P.pink, 3); shape(c, 'M47,-137C58,-136 62,-126 58,-116C52,-120 48,-124 46,-128Z', BONE, 2.6); line(c, 'M59,-122L58,-117', INK, 4); dot(c, 39, -136, 2.4, INK); },
+  cart: (c) => { c.save(); c.rotate(-0.09); line(c, 'M-34,-22L30,-22L42,-90', INK, 8); line(c, 'M-34,-22L30,-22L42,-90', P.grey, 3.4); shape(c, 'M-58,-92L42,-84L32,-38L-40,-38Z', shade(P.grey, -0.45)); line(c, 'M-54,-78L39,-72M-49,-64L36,-60M-45,-51L34,-49M-36,-90L-24,-38M-16,-88L-9,-38M4,-87L7,-38M24,-85L21,-38', P.grey, 2.8); tube(c, 'M36,-92L58,-96', P.coral, 6); for (const x of [-28, 26]) { dot(c, x, -9, 9, '#3b444a', 3.4); dot(c, x, -9, 3, P.grey); } c.restore(); shape(c, 'M-30,-84C-36,-100 -24,-112 -14,-104C-8,-114 6,-104 0,-86Z', P.green, 3); },
+  zone: (c) => { line(c, 'M0,0L0,-60', INK, 12); line(c, 'M0,0L0,-60', P.wood, 6); c.save(); c.rotate(-0.06); shape(c, 'M-52,-134L52,-134L52,-52L-52,-52Z', '#f4efe0'); c.lineWidth = 4; c.strokeStyle = P.orange; c.strokeRect(-46, -128, 92, 70); c.fillStyle = INK; c.textAlign = 'center'; c.font = '700 21px "Barlow Condensed", sans-serif'; c.fillText('SLOW SPEED', 0, -108); shape(c, 'M28,-84C24,-94 -2,-96 -14,-88C-22,-88 -30,-94 -34,-86C-32,-80 -24,-80 -16,-80C-2,-74 24,-74 28,-84Z', P.grey, 2.4); c.fillStyle = INK; c.font = '700 14px "Barlow Condensed", sans-serif'; c.fillText('MANATEE ZONE', 0, -63); c.restore(); },
+  trap: (c) => { shape(c, 'M-50,0L-46,-62L46,-62L50,0Z', '#3a4d4d'); line(c, Array.from({ length: 8 }, (_, i) => `M${-42 + i * 12},-62L${-45 + i * 13},0`).join('') + 'M-47,-46L47,-46M-48,-31L48,-31M-49,-16L49,-16', '#b8a56a', 2.6); shape(c, 'M-14,-8C-14,-34 14,-34 14,-8Z', INK, 2); line(c, 'M20,-62C26,-84 44,-82 42,-106', '#d9cba0', 3); shape(c, 'M30,-108L54,-108L52,-134L32,-134Z', P.coral, 3.4); shape(c, 'M31,-117L53,-117L53,-125L31,-125Z', BONE, 0); shape(c, 'M31,-108L53,-108L52,-134L32,-134Z', null, 3.4); },
+  orange: (c) => { dot(c, 0, -50, 50, P.orange, 3.8); c.save(); c.beginPath(); c.arc(0, -50, 49, 0, TAU); c.clip(); spots(c, 34, [-44, -94, 44, -8], 1.9, shade(P.orange, -0.28)); oval(c, -18, -74, 15, 9, shade(P.orange, 0.4), 0, -0.5); c.restore(); shape(c, 'M-20,0L-20,-34L20,-34L20,0Z', '#2b2320'); shape(c, 'M-28,-34L28,-34L32,-46L-32,-46Z', BONE, 3); line(c, 'M-20,-36L-22,-44M-6,-36L-7,-44M8,-36L9,-44M21,-36L23,-44', P.coral, 5); shape(c, 'M2,-98C8,-116 28,-120 40,-112C34,-98 18,-94 2,-98Z', P.green, 3); line(c, 'M0,-98L-2,-108', INK, 5); },
+  lighthouse: (c) => { shape(c, 'M-28,0L-18,-104L18,-104L28,0Z', BONE); for (const [y, w] of [[-22, 26], [-62, 22]]) shape(c, `M${-w},${y + 8}L${-w + 2},${y - 14}L${w - 2},${y - 14}L${w},${y + 8}Z`, P.coral, 0); shape(c, 'M-28,0L-18,-104L18,-104L28,0Z', null); shape(c, 'M-24,-104L24,-104L24,-111L-24,-111Z', '#3b444a', 3); shape(c, 'M-13,-111L-13,-132L13,-132L13,-111Z', '#ffe48a', 3); shape(c, 'M-18,-132L0,-150L18,-132Z', P.coral); shape(c, 'M-8,0L-8,-14C-8,-24 8,-24 8,-14L8,0Z', INK, 2); dot(c, 0, -84, 4.4, INK); },
+  cone: (c) => { shape(c, 'M-38,0L-38,-10L38,-10L38,0Z', '#c9562a'); shape(c, 'M-26,-10L-6,-84C-4,-90 4,-90 6,-84L26,-10Z', P.orange); shape(c, 'M-19,-36L-13,-56L13,-56L19,-36Z', BONE, 3); },
+  flipflop: (c) => { c.save(); c.rotate(-0.12); shape(c, 'M-58,0C-66,-14 -52,-24 -34,-20C-14,-16 6,-30 30,-28C54,-26 64,-10 54,0Z', P.teal); line(c, 'M-56,-3C-30,-8 20,-10 54,-4', BONE, 4); tube(c, 'M34,-22C26,-52 2,-50 -14,-20M34,-22C40,-48 24,-54 14,-46', P.pink, 5); c.restore(); },
+  anchor: (c) => { c.save(); c.translate(0, -4); c.rotate(0.24); tube(c, 'M0,-92L0,-8', P.grey, 9); tube(c, 'M-26,-76L26,-76', P.wood, 8); tube(c, 'M-44,-36C-42,-8 -18,-4 0,-4C18,-4 42,-8 44,-36', P.grey, 9); dot(c, 0, -102, 10, null, 9); c.strokeStyle = P.grey; c.lineWidth = 4; c.beginPath(); c.arc(0, -102, 10, 0, TAU); c.stroke(); c.restore(); },
   chair: (c) => { line(c, 'M-34,0L24,-52M30,0L-28,-46', INK, 9); line(c, 'M-34,0L24,-52M30,0L-28,-46', P.grey, 4); shape(c, 'M-34,-40L32,-48L34,-60L-34,-52Z', P.teal); shape(c, 'M-34,-50L-56,-112L-42,-116L-20,-54Z', P.coral); line(c, 'M-50,-96L-36,-100M-45,-82L-31,-86M-40,-68L-27,-72', P.bone, 4); shape(c, 'M4,-50C6,-62 20,-66 26,-54L24,-48Z', P.green, 3); },
 };
 
@@ -290,7 +341,7 @@ export const MISCHIEF_ART = {
   glass: (c) => { line(c, 'M26,-128L52,-10', '#8fc4c0', 7); for (const [x, y, r] of [[8, -92, -0.5], [2, -74, 0], [10, -56, 0.5]]) { c.save(); c.translate(x + 48, y); c.rotate(r); line(c, 'M0,0L16,0', P.coral, 5); c.restore(); } shape(c, 'M34,-82C36,-92 24,-94 14,-90L-22,-78C-40,-82 -58,-70 -62,-48C-64,-26 -46,-16 -28,-20L-8,-28C2,-32 0,-42 -6,-44C2,-48 0,-58 -8,-60L-10,-64L24,-72C30,-74 34,-78 34,-82Z', '#efb08c'); line(c, 'M-24,-44L-6,-44M-26,-58L-10,-61', INK, 3); shape(c, 'M-56,-74L-78,-66L-72,-14L-48,-18Z', P.teal); },
   lunch: (c) => { shape(c, 'M-60,-8L-60,-22L60,-22L60,-8C60,0 -60,0 -60,-8Z', '#d99a5b'); shape(c, 'M-64,-22C-50,-34 -40,-18 -26,-28C-12,-36 0,-18 14,-28C28,-36 44,-18 64,-26L62,-38L-62,-38Z', P.green); shape(c, 'M-62,-36L62,-36L62,-50L-62,-50Z', P.coral); shape(c, 'M-60,-50C-62,-92 -30,-100 0,-100C10,-100 14,-98 20,-96C16,-86 28,-84 28,-76C40,-78 40,-66 50,-68C58,-62 60,-56 60,-50Z', '#e8b06a'); line(c, 'M-36,-80L-30,-82M-14,-88L-8,-88M-20,-70L-14,-71', P.bone, 5); },
   rumour: (c) => { shape(c, 'M-10,-60C-10,-86 70,-86 70,-56C70,-34 44,-28 26,-30L34,-8L8,-30C-6,-34 -10,-44 -10,-60Z', P.violet); shape(c, 'M-72,-92C-72,-124 26,-126 26,-90C26,-64 -8,-58 -24,-60L-46,-34L-44,-62C-62,-66 -72,-76 -72,-92Z', P.bone); for (const x of [-46, -23, 0]) dot(c, x, -91, 6, INK); },
-  hat: (c) => { shape(c, 'M-48,-4L4,-122L52,-10C24,6 -20,8 -48,-4Z', P.pink); line(c, 'M-28,-34L24,-62M-12,-74L16,-88M-32,-10L36,-30', '#fff7dc', 9); dot(c, 4, -124, 15, P.mustard, 3.4); },
+  hat: (c) => { oval(c, 0, -34, 66, 17, '#e2bf6f', 4); shape(c, 'M-38,-36C-40,-96 40,-96 38,-36C16,-26 -16,-26 -38,-36Z', '#f0d28a', 4); line(c, 'M-36,-46C-14,-36 14,-36 36,-46', P.pink, 12); line(c, 'M-22,-72L22,-72M-28,-60L28,-60', '#c99f4c', 3); },
 };
 
 const itemBox = { w: 210, h: 230, foot: 216 };
@@ -307,6 +358,3 @@ export function itemThumb(draw, px) {
   const k = px * dpr / 176; x.translate(c.width / 2, c.height - 8 * k); x.scale(k, k); x.lineJoin = 'round'; x.lineCap = 'round';
   draw(x); return c;
 }
-
-export const speciesOf = (genes) => bodyOf(genes).noun;
-export { PARTS };

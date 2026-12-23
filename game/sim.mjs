@@ -9,9 +9,9 @@ import { happenings } from './events.mjs';
 import { nests } from './breeding.mjs';
 import { bonds, mourn } from './bonds.mjs';
 import { records } from './records.mjs';
-import { dietOf, bodyOf, PLANTS, DECOR, EXTRA_DECOR } from '../public/js/shared/parts.js';
+import { dietOf, bodyOf, modernGenes, MODERN_KIND, PLANTS, DECOR, EXTRA_DECOR } from '../public/js/shared/parts.js';
 
-export const VERSION = 3;
+export const VERSION = 4; // 4: the reef moved to Florida
 
 export function freshReef(now, seed) {
   const state = {
@@ -32,6 +32,9 @@ export function upgrade(s) {
   delete s.effects;
   s.records ??= {};
   for (const c of s.creatures) c.kills ??= c.meals.length;
+  for (const c of [...s.creatures, ...s.graves, ...Object.values(s.records)]) c.genes = modernGenes(c.genes);
+  for (const g of s.graves) g.noun = bodyOf(g.genes).noun;
+  for (const it of [...s.plants, ...s.decor]) it.kind = MODERN_KIND[it.kind] ?? it.kind;
   s.v = VERSION;
   return s;
 }

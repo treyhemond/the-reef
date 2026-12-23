@@ -23,7 +23,7 @@ function normal(s, p, now) {
 }
 function griefer(s, p, now) { // only hunters, always harasses other people's, overfeeds the water
   const go = (type, x = {}) => { try { act(s, p, now, { actId: `sim-${n++}-xxxx`, type, ...x }); } catch { /* refused, good */ } };
-  go('release', { genes: { ...randomGenes(() => roll(s)), mouth: 'fangs' }, name: 'Doom' });
+  go('release', { genes: randomGenes(() => roll(s), 'hunter'), name: 'Doom' });
   const t = alive(s).filter((c) => c.owner !== p.id).sort((a, b) => b.hunger - a.hunger)[0];
   if (t) go('mischief', { kind: 'lunch', target: t.id });
   go('feed'); go('feed'); go('feed');

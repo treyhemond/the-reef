@@ -7,7 +7,7 @@ import { nestOf, notInTheMood } from './breeding.mjs';
 import { byId } from './bonds.mjs';
 import { HOUR, DAY, GameError, clamp, roll, between, pick, dayKey, nextMidnight, countWord } from './util.mjs';
 import {
-  LIMITS, PLANTS, DECOR, MISCHIEF, validGenes, cleanText, bodyOf,
+  LIMITS, PLANTS, DECOR, MISCHIEF, validGenes, cleanText, bodyOf, article,
 } from '../public/js/shared/parts.js';
 
 export const nameKey = (name) => name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
@@ -34,7 +34,6 @@ export function addPlayer(s, now, { name, pin }) {
 // Creatures you have, plus any on the way.
 const holding = (s, player) => s.creatures.filter((c) => c.owner === player.id).length + s.nests.filter((n) => n.by === player.id).length;
 const releaseLimit = (player, now) => (dayKey(player.joinedAt) === dayKey(now) ? B.firstDayReleases : B.releasesPerDay);
-const article = (word) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 const spot = (v) => (Number.isFinite(v) ? clamp(v, 0.02, 0.98) : 0.5);
 
 const ACTIONS = {
@@ -45,12 +44,12 @@ const ACTIONS = {
     if (mine >= B.maxCreaturesPerPlayer) throw new GameError('too-many', `You already have ${mine} in there. Wait for an opening. There will be one.`);
     if (s.creatures.length >= B.maxCreatures) throw new GameError('reef-full', 'The reef is at capacity. Nature is working on it.');
     const genes = validGenes(input.genes);
-    if (!genes) throw new GameError('bad-genes', 'That isn’t a creature we can legally make.');
+    if (!genes) throw new GameError('bad-genes', 'That isn’t an animal we can legally keep.');
     const name = cleanText(input.name, LIMITS.creatureName);
     if (!name) throw new GameError('no-name', 'It needs a name. Otherwise what will the obituary say?');
     const c = {
       id: newId(s, 'c'), owner: player.id, name, plaque: cleanText(input.plaque, LIMITS.plaque), genes,
-      parents: null, // reserved for breeding
+      parents: null,
       status: 'alive', bornAt: now, size: B.startSize, hunger: B.startHunger, health: 100, stress: 0,
       metabolism: +between(s, [0.8, 1.25]).toFixed(3), lifespan: +between(s, B.lifespanDays).toFixed(2), meals: [],
     };

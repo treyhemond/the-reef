@@ -1,6 +1,6 @@
 import { LINES } from './lines.mjs';
 import { BALANCE as B } from './balance.mjs';
-import { bodyOf } from '../public/js/shared/parts.js';
+import { bodyOf, article } from '../public/js/shared/parts.js';
 import { roll } from './util.mjs';
 
 const poss = (name) => `${name}’s`;
@@ -20,7 +20,7 @@ export function say(state, t, kind, { c, d, player, x, actor, who } = {}) {
   const vars = {
     c: c && fullName(state, c), n: c?.name, d: d && fullName(state, d), dn: d?.name, p: player?.name, x,
   };
-  const text = lines[index].replace(/\{(c|n|dn|d|p|x)\}/g, (m, k) => vars[k] ?? m);
+  const text = lines[index].replace(/\b([Aa]) (?=\{x\})/g, (m, a) => (article(x ?? '') === 'an' ? `${a}n ` : m)).replace(/\{(c|n|dn|d|p|x)\}/g, (m, k) => vars[k] ?? m);
   const last = state.log[state.log.length - 1];
   state.log.push({
     seq: ++state.seq, t: Math.max(t, last?.t ?? 0), kind,

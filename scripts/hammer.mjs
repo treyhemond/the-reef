@@ -24,7 +24,7 @@ const rest = await Promise.all([1, 2, 3, 4, 5].map((i) => enter(`h${tag}${i}`)))
 const ps = [first, ...rest].filter((r) => r.token);
 const rel = await Promise.all(ps.map((p, i) => call('POST', 'act', { actId: `ham-${tag}-${i}-rel`, type: 'release', name: `Racer ${i}`, plaque: '', genes: randomGenes() }, p.token)));
 show('6 releases at once', rel);
-const burst = await Promise.all(Array.from({ length: 8 }, (_, i) => call('POST', 'act', { actId: `ham-${tag}-b-${i}`, type: 'plant', kind: 'kelp', x: 0.5 }, first.token)));
+const burst = await Promise.all(Array.from({ length: 8 }, (_, i) => call('POST', 'act', { actId: `ham-${tag}-b-${i}`, type: 'plant', kind: 'grass', x: 0.5 }, first.token)));
 show('8 actions at once by one player (3 left)', burst);
 const end = (await call('GET', 'reef', undefined, first.token)).reef;
 const names = end.creatures.filter((c) => end.players.some((p) => p.id === c.owner && p.name.startsWith(`h${tag}`)));

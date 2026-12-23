@@ -1,6 +1,6 @@
 # The Reef
 
-A shared aquarium for a few friends. Static page + one Netlify Function + Netlify Blobs.
+A shared tank of real Florida animals, fresh and salt water mixed, for a few friends. Static page + one Netlify Function + Netlify Blobs.
 Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemond.netlify.app.
 
 ## Where things are
@@ -17,9 +17,9 @@ Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemo
 | What players may do, daily limits | `game/rules.mjs` |
 | Conflict-safe saving | `game/store.mjs` |
 | Requests, PINs, invite key | `game/api.mjs` |
-| Creature parts, plants, decor lists | `public/js/shared/parts.js` |
-| Drawings | `public/js/art.js` (creatures, items), `public/js/scene.js` (tank) |
-| Time-of-day and storm colors, who's at the porthole | `public/js/light.js` |
+| Animals (diet, colorings, facts), plants, decor lists | `public/js/shared/parts.js` |
+| Drawings | `public/js/art.js` (creatures, items), `public/js/scene.js` (tank and gestures) |
+| Time-of-day and storm colors | `public/js/light.js` |
 | Picture shown when the link is pasted in a chat (works once live) | `public/card.png` |
 | Screens | `public/js/main.js`, `public/css/reef.css` |
 | Suggested names and plaques | `public/js/words.js` |
@@ -48,6 +48,19 @@ Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemo
   4 minutes and stops after 10 idle minutes, and each connection is limited to 60 requests a minute.
 - `.env` holds the invite key, signing secret and admin key (also set on Netlify). Keep it private.
   Changing `REEF_SECRET` signs everyone out and breaks every PIN.
+
+## Touching the tank
+Tap ripples, drag stirs (and pans on a phone), press and hold calls them over, holding a resident pets it, two
+fingers zoom (Ctrl and the wheel with a mouse). All of it is local to the screen: nothing is sent, saved or spent.
+Feed, then touch the water, is the one gesture that costs an action.
+
+## Adding an animal
+It has to live in Florida. Add an entry to `SPECIES` in `public/js/shared/parts.js` and a drawing with the same id
+to `ANIMALS` in `public/js/art.js`. Never reuse or remove an id that a saved reef might hold.
+
+## History
+Git, on this PC only. `main` is the version before Florida; the rework is on `florida`. Reefs saved before then are
+converted the first time they open (`upgrade` in `game/sim.mjs`): each made-up creature becomes its nearest real relative.
 
 ## Adding another group event
 Add an entry to `EVENTS` in `game/events.mjs`, its log lines in `game/lines.mjs`, and its wording in `EVENT` in

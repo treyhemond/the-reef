@@ -72,8 +72,8 @@ export const BALANCE = {
   nestHours: [14, 34],       // how long they're behind the rock
   breedFailChance: 0.15,
   twinChance: 0.08,
-  mutationChance: 0.08,      // per part: neither parent's
-  oddBabyChance: 0.12,       // comes out mostly wrong
+  mutationChance: 0.08,      // a coloring neither parent has
+  oddBabyChance: 0.12,       // comes out as another animal entirely
 
   // ---- Friends and grudges ---------------------------------------------
   friendChance: 0.02,        // per hour, reef-wide: two of them hit it off

@@ -1,16 +1,13 @@
 // Two residents go behind the big rock. A day or so later, something comes out.
 import { BALANCE as B } from './balance.mjs';
 import { say, fullName } from './log.mjs';
-import { HOUR, clamp, roll, between } from './util.mjs';
-import { PARTS, PART_KEYS, COLORS, LIMITS, bodyOf } from '../public/js/shared/parts.js';
-
-const any = (s, list) => list[Math.floor(roll(s) * list.length)];
+import { HOUR, clamp, roll, between, pick } from './util.mjs';
+import { SPECIES, TONES, LIMITS, bodyOf, article } from '../public/js/shared/parts.js';
 
 export function mixGenes(s, a, b) {
-  const g = {}, odd = roll(s) < B.oddBabyChance, twist = odd ? 0.45 : B.mutationChance;
-  for (const k of PART_KEYS) g[k] = roll(s) < twist ? any(s, PARTS[k]).id : roll(s) < 0.5 ? a[k] : b[k];
-  for (const k of ['c1', 'c2', 'c3']) g[k] = roll(s) < twist ? Math.floor(roll(s) * COLORS.length) : roll(s) < 0.5 ? a[k] : b[k];
-  if (g.c1 === g.c2) g.c2 = (g.c2 + 5) % COLORS.length;
+  // A baby is always a real animal, so it takes after one parent. Now and then, neither.
+  const odd = roll(s) < B.oddBabyChance, from = roll(s) < 0.5 ? a : b, others = SPECIES.filter((x) => x.id !== a.species && x.id !== b.species);
+  const g = { species: odd ? pick(s, others).id : from.species, tone: odd || roll(s) < B.mutationChance ? Math.floor(roll(s) * TONES) : from.tone };
   for (const k of ['length', 'heft']) g[k] = Math.round(clamp((a[k] + b[k]) / 2 + (roll(s) - 0.5) * (odd ? 110 : 36)));
   return { genes: g, odd };
 }
@@ -61,6 +58,6 @@ export function nests(s, t) {
     for (const p of [a, b]) p.babies = (p.babies ?? 0) + count;
     s.totals.born = (s.totals.born ?? 0) + count;
     const kind = count > 1 ? 'bornTwins' : babies[0].odd ? 'bornOdd' : 'born';
-    say(s, t, kind, { c: a, d: b, player, x: count > 1 ? `${babies[0].name} and ${babies[1].name}` : `a ${bodyOf(babies[0].genes).noun} called ${babies[0].name}`, who: [babies[0].id] });
+    say(s, t, kind, { c: a, d: b, player, x: count > 1 ? `${babies[0].name} and ${babies[1].name}` : `${article(bodyOf(babies[0].genes).noun)} ${bodyOf(babies[0].genes).noun} called ${babies[0].name}`, who: [babies[0].id] });
   }
 }

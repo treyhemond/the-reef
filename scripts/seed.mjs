@@ -9,7 +9,7 @@ import { befriend } from '../game/bonds.mjs';
 import { bury, goMissing } from '../game/sim.mjs';
 import { records } from '../game/records.mjs';
 import { say } from '../game/log.mjs';
-import { randomGenes, PLANTS, DECOR } from '../public/js/shared/parts.js';
+import { randomGenes, SPECIES, PLANTS, DECOR } from '../public/js/shared/parts.js';
 
 const [name = 'reef', ...extras] = process.argv.slice(2);
 let state = null, v = 0;
@@ -17,10 +17,10 @@ const backend = { async read() { return state && { state: structuredClone(state)
 const handle = createApi({ backend, env: { key: 'dev', secret: 'dev', live: false, scope: 'dev' } });
 const call = async (path, body, token = '') => (await handle(new Request(`http://x/api/${path}`, { method: 'POST', headers: { 'x-reef-key': 'dev', 'x-reef-token': token }, body: JSON.stringify(body) }))).json();
 const names = ['Gerald', 'Brenda', 'Moist Carl', 'Regional Manager', 'Soup', 'Dr. Gills', 'Tax Season', 'Janet', 'Lump'];
-let n = 0;
+let n = 0; const first = Math.floor(Math.random() * SPECIES.length); // a spread of species, different every time
 for (const who of ['Trey', 'Sam', 'Jo']) {
   const { token } = await call('enter', { name: who, pin: '1234', mode: 'new' });
-  for (let i = 0; i < 3; i++) { for (const p of Object.values(state.players)) p.day = null; await call('act', { actId: `seed-${n}-xxxx`, type: 'release', name: names[n++], plaque: 'Feeds mainly on attention.', genes: randomGenes() }, token); }
+  for (let i = 0; i < 3; i++) { for (const p of Object.values(state.players)) p.day = null; await call('act', { actId: `seed-${n}-xxxx`, type: 'release', name: names[n++], plaque: 'Feeds mainly on attention.', genes: { ...randomGenes(), species: SPECIES[(first + n * 7) % SPECIES.length].id } }, token); }
 }
 const now = Date.now();
 state.creatures.forEach((c, i) => Object.assign(c, { size: i === 8 ? 0.6 : 1 + (i % 3) * 0.05, hunger: 15 + i * 5, bornAt: now - 7 * 864e5 }));
@@ -34,7 +34,7 @@ for (const x of extras) {
 if (extras.includes('life')) { // friends, a murder, a record or two, a grave, one missing
   const [a, b, c, d, e, f] = state.creatures;
   befriend(state, a, b, now); befriend(state, d, e, now); c.kills = 3; c.size = 1.2; b.babies = 2; records(state, now);
-  say(state, now, 'eaten', { c, d: e }); c.meals.push('Sam’s fish Soup'); bury(state, e, now, 'eaten', { by: c }); goMissing(state, f, now);
+  say(state, now, 'eaten', { c, d: e }); c.meals.push('Sam’s bluegill Soup'); bury(state, e, now, 'eaten', { by: c }); goMissing(state, f, now);
 }
 mkdirSync(new URL('../.dev-data/', import.meta.url), { recursive: true });
 writeFileSync(new URL(`../.dev-data/${name}.json`, import.meta.url), JSON.stringify(state));

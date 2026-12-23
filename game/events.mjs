@@ -3,7 +3,7 @@
 import { BALANCE as B } from './balance.mjs';
 import { say, namesList } from './log.mjs';
 import { HOUR, clamp, roll, between, pick } from './util.mjs';
-import { DECOR, PLANTS, PARTS, randomGenes, dietOf } from '../public/js/shared/parts.js';
+import { DECOR, PLANTS, randomGenes, bodyOf, dietOf, article } from '../public/js/shared/parts.js';
 
 export const EVERYONE = 'all'; // owner of things nobody in particular is to blame for
 
@@ -78,21 +78,14 @@ export const EVENTS = {
   },
 };
 
-// The hatchling borrows a feature from each helper's own creatures. How it was treated decides its diet.
+// How it was treated decides what it eats, and so what it is.
 function hatch(s, e, t) {
-  const genes = randomGenes(() => roll(s));
-  for (const id of Object.keys(e.helpers)) {
-    const own = s.creatures.filter((c) => c.owner === id);
-    if (!own.length) continue;
-    const from = pick(s, own).genes, key = pick(s, ['body', 'tail', 'eyes', 'topper', 'sides', 'pattern', 'c1', 'c2', 'c3']);
-    genes[key] = from[key];
-  }
   const top = Math.max(...Object.values(e.care)), way = pick(s, Object.keys(e.care).filter((k) => e.care[k] === top));
-  genes.mouth = pick(s, PARTS.mouth.filter((m) => m.diet === { sit: 'grazer', sing: 'omnivore', shake: 'hunter' }[way])).id;
+  const genes = randomGenes(() => roll(s), { sit: 'grazer', sing: 'omnivore', shake: 'hunter' }[way]);
   const used = new Set(s.creatures.map((c) => c.name)), free = EGG_NAMES.filter((n) => !used.has(n));
   const c = {
     id: newId(s, 'c'), owner: EVERYONE, name: pick(s, free.length ? free : EGG_NAMES), genes, parents: null,
-    plaque: `Found as an egg. Raised by ${helperNames(s, e)}, ${{ sit: 'mostly by sitting on it', sing: 'with singing', shake: 'by shaking it' }[way]}. It has questions.`.slice(0, 200),
+    plaque: `Found as an egg. Raised by ${helperNames(s, e)}, ${{ sit: 'mostly by sitting on it', sing: 'with singing', shake: 'by shaking it' }[way]}. It turned out to be ${article(bodyOf(genes).noun)} ${bodyOf(genes).noun}.`.slice(0, 200),
     status: 'alive', bornAt: t, size: 0.62, hunger: B.startHunger, health: 100, stress: 0,
     metabolism: 1, lifespan: +between(s, B.lifespanDays).toFixed(2), meals: [],
   };
