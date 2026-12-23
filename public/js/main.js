@@ -6,7 +6,7 @@ import { VISITORS, SHELLS, PRIZES, BOTTLE_MAX, unlocked } from './shared/finds.j
 import { SHELL_ART, PRIZE_ART, visitorThumb } from './finds-art.js';
 import { createSound } from './sound.js';
 import { suggestName, suggestPlaque } from './words.js';
-import { LIGHT } from './light.js';
+import { PLACES, mix, paintView } from './places.js';
 import { portrait, group, toFile, canShare, save } from './postcard.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +37,7 @@ const mine = (c) => c.owner === reef.me.id;
 const sound = createSound();
 const scene = createScene($('tank'), { onTap, onNoise: sound.play });
 scene.setReduced(motion.matches);
+scene.setPlace(store.get('reef.place')); // your own view: nobody else sees it change
 const lights = (on) => { if (on) scene.arrive(); else scene.dark(); };
 motion.addEventListener('change', () => scene.setReduced(motion.matches));
 
@@ -286,7 +287,7 @@ async function postcard(title, making, back) {
 function groupPhoto() {
   const here = reef.creatures.filter((c) => c.status === 'alive'), away = reef.creatures.length - here.length;
   const when = new Date(now()).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
-  postcard('the group', group({ creatures: here, title: `${plural(here.length, 'resident')}, ${when}`, note: `${away ? `${away} missing. ` : ''}${reef.totals.eaten ? `${plural(reef.totals.eaten, 'former resident')} present inside others.` : 'Nobody has been eaten yet.'}` }));
+  postcard('the group', group({ view: scene.view(), creatures: here, title: `${plural(here.length, 'resident')}, ${when}`, note: `${away ? `${away} missing. ` : ''}${reef.totals.eaten ? `${plural(reef.totals.eaten, 'former resident')} present inside others.` : 'Nobody has been eaten yet.'}` }));
 }
 function bar(value, label) { const fill = h('i', { class: value < 40 ? 'low' : '' }); fill.style.width = `${value}%`; return h('div', { class: 'bar', role: 'meter', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(value) }, fill); }
 const meter = (label, value) => h('div', {}, label, bar(value, label));
@@ -313,14 +314,14 @@ function card(id) {
       deeds(mine(c) && c.unnamed && ['Name it properly', () => nameBaby(c)],
         mine(c) && !c.noBreed && reef.me.breedsLeft > 0 && reef.me.actionsLeft > 0 && ['Set up a date', () => breed(c.id)],
         can && ['Be unkind', () => mischief(c.id)],
-        c.status === 'alive' && ['Postcard', () => postcard(c.name, portrait({ genes: c.genes, hat: c.hat, name: c.name, by: `${by}${c.owner === 'all' ? '' : playerName(c.owner)}`, plaque: c.plaque, note: text }))]),
+        c.status === 'alive' && ['Postcard', () => postcard(c.name, portrait({ view: scene.view(), genes: c.genes, hat: c.hat, name: c.name, by: `${by}${c.owner === 'all' ? '' : playerName(c.owner)}`, plaque: c.plaque, note: text }))]),
       h('details', {}, h('summary', {}, 'More'), h('p', { class: 'small' }, `${bodyOf(c.genes).label}. ${DIET[dietOf(c.genes)]} ${bodyOf(c.genes).fact}`), facts(['Age', ageText(c.bornAt, now())], c.parents && ['Parents', c.parents.join(' and ')], partner && ['Seeing', partner.name], pal && ['Friend', pal.name], c.grudge && ['Hates', `${c.grudge.name}${c.grudge.over ? `, who ate ${c.grudge.over}` : ''}`], held.length > 0 && ['Holds', `Reef record: ${held.map((r) => RECORD[r.key][0].toLowerCase()).join(', ')}`], mine(c) && c.noBreed && ['Dating', NO_BREED[c.noBreed]], c.shunned && ['Status', 'Shunned. Eats last.'], c.hat && ['Wearing', 'A hat. Not by choice.'], c.meals.length && ['Has eaten', c.meals.join(', ')]))],
   });
   if (c.status === 'alive') scene.focus(id, cover());
 }
 function epitaph(g) {
   open(g.name, { cls: 'plaque', head: plaqueHead(g.name, `Former ${g.noun}, brought by ${g.owner === reef.me.id ? 'you' : g.maker}`), body: [h('div', { class: 'shrine' }, h('span', { class: 'grave' }, thumb(g.genes, 170))), g.plaque && h('blockquote', {}, g.plaque), facts(['Cause', g.cause], ['Reached', ageText(g.bornAt, g.diedAt)], g.meals.length && ['Had eaten', g.meals.join(', ')]),
-    deeds(['Postcard', () => postcard(g.name, portrait({ genes: g.genes, name: g.name, by: `Former ${g.noun}, brought by ${g.maker}`, plaque: g.plaque, note: `${g.cause}. ${ageText(g.bornAt, g.diedAt)}.`, dead: true }))])] });
+    deeds(['Postcard', () => postcard(g.name, portrait({ view: scene.view(), genes: g.genes, name: g.name, by: `Former ${g.noun}, brought by ${g.maker}`, plaque: g.plaque, note: `${g.cause}. ${ageText(g.bornAt, g.diedAt)}.`, dead: true }))])] });
 }
 function onTap(hit) {
   if (!reef?.me) return;
@@ -418,8 +419,8 @@ $('event').addEventListener('click', eventSheet);
 const EATS = [['grazer', 'Peaceful'], ['omnivore', 'Opportunists'], ['hunter', 'Hunters']];
 /** The stretch of water behind the animal being chosen. */
 function booth(w, ht, dpr) {
-  const L = LIGHT[scene.stats().light], c = h('canvas', { width: w, height: ht }), x = c.getContext('2d'), wave = (y, amp, seed, col) => { x.beginPath(); x.moveTo(0, ht); for (let i = 0; i <= 40; i++) x.lineTo(i / 40 * w, y * ht + Math.sin(i / 5 + seed * 2) * amp * dpr); x.lineTo(w, ht); x.fillStyle = col; x.fill(); };
-  x.fillStyle = L.bands[0]; x.fillRect(0, 0, w, ht); wave(0.2, 5, 1, L.bands[1]); wave(0.47, 6, 2, L.bands[2]); wave(0.72, 5, 3, L.bands[3]);
+  const L = scene.palette(), bands = [0, 0.3, 0.6, 0.85].map((t) => mix(L.water[0], L.water[2], t)), c = h('canvas', { width: w, height: ht }), x = c.getContext('2d'), wave = (y, amp, seed, col) => { x.beginPath(); x.moveTo(0, ht); for (let i = 0; i <= 40; i++) x.lineTo(i / 40 * w, y * ht + Math.sin(i / 5 + seed * 2) * amp * dpr); x.lineTo(w, ht); x.fillStyle = col; x.fill(); };
+  x.fillStyle = bands[0]; x.fillRect(0, 0, w, ht); wave(0.2, 5, 1, bands[1]); wave(0.47, 6, 2, bands[2]); wave(0.72, 5, 3, bands[3]);
   x.fillStyle = `rgba(${L.beam},.09)`; for (const a of [0.2, 0.62]) { x.beginPath(); x.moveTo(a * w, 0); x.lineTo((a + 0.16) * w, 0); x.lineTo((a + 0.02) * w, ht); x.lineTo((a - 0.26) * w, ht); x.fill(); }
   wave(0.86, 3, 4, L.sand[0]); wave(0.94, 2, 5, L.sand[1]);
   return c;
@@ -479,6 +480,17 @@ function maker() {
   if (!raf) raf = requestAnimationFrame(frame);
 }
 
+// ---- The view ----------------------------------------------------------
+/** Same water, same animals, different windows. Only changes what's on this screen. */
+function views() {
+  const here = scene.view(), dots = Math.min(2, devicePixelRatio || 1), look = (id) => { const c = h('canvas', { width: 190 * dots, height: 112 * dots }); paintView(c.getContext('2d'), c.width, c.height, id, here.light); return c; };
+  const choose = (p) => { store.set('reef.place', p.id); sheet.close(); scene.setPlace(p.id); toast(`${p.label}, ${p.where}. ${p.about}`); };
+  open('Change the view', { cls: 'views', body: [
+    h('p', { class: 'small' }, 'Everyone keeps their own. The animals and decorations stay the same.'),
+    h('div', { class: 'grid' }, PLACES.map((p) => h('button', { class: 'opt', type: 'button', 'data-place': p.id, 'aria-pressed': String(p.id === here.place), 'data-focus': p.id === here.place, onclick: () => choose(p) }, look(p.id), h('span', {}, p.label, h('small', {}, p.where))))),
+  ] });
+}
+
 // ---- Your page ---------------------------------------------------------
 function myPage() {
   const linkButton = h('button', { class: 'plain', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(inviteLink()); linkButton.textContent = 'Copied'; } catch { linkButton.replaceWith(h('input', { type: 'text', readOnly: true, value: inviteLink(), 'aria-label': 'Invite link' })); } } }, 'Copy invite link');
@@ -500,6 +512,7 @@ function myPage() {
 
 // ---- Buttons -----------------------------------------------------------
 $('btn-me').addEventListener('click', myPage);
+$('btn-view').addEventListener('click', views);
 $('btn-book').addEventListener('click', () => book());
 $('dock').addEventListener('click', (e) => {
   const what = e.target.closest('button')?.dataset.do; if (!what) return;

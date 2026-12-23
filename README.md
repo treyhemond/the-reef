@@ -23,7 +23,8 @@ Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemo
 | Requests, PINs, invite key | `game/api.mjs` |
 | Animals (diet, colorings, facts), plants, decor lists | `public/js/shared/parts.js` |
 | Drawings | `public/js/art.js` (creatures, items), `public/js/scene.js` (tank and gestures) |
-| Time-of-day and storm colors | `public/js/light.js` |
+| The six places (scenery, colors at every hour) | `public/js/places.js` |
+| What time of day it is in the tank | `public/js/light.js` |
 | Picture shown when the link is pasted in a chat (works once live) | `public/card.png` |
 | Screens | `public/js/main.js`, `public/css/reef.css` |
 | Suggested names and plaques | `public/js/words.js` |
@@ -66,6 +67,15 @@ Neither of these costs an action. Limits are in `game/balance.mjs`.
 The field guide belongs to the whole reef: animals kept, shells found, visitors seen, each with who was first.
 Filling it unlocks four decorations (`PRIZES`). A rare visitor passes through behind the reef in its real Florida
 season. It touches nothing, and only counts if somebody was there to see it.
+
+## Places
+Mangroves, Spring, Coral reef, Shipwreck, Cypress swamp and Under the pier. Each player picks their own view with the
+picture button; it is remembered on that device (`reef.place`) and never sent anywhere. Animals, decorations and rules
+are the same in all of them.
+
+To add one, add an entry to `PLACES` in `public/js/places.js`: noon colors plus four painters, `far`, `mid`, `near`
+(ground level, with something big at each end for couples to hide behind) and `front` (blurred, close to the glass).
+Dawn, dusk, night and storm colors are worked out from the noon ones.
 
 ## Adding an animal
 It has to live in Florida. Add an entry to `SPECIES` in `public/js/shared/parts.js` and a drawing with the same id

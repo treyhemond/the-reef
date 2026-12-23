@@ -1,5 +1,6 @@
 // Pictures to send to the group chat. Drawn and shared on the phone; nothing is uploaded,
 // and the invite link is never part of the picture.
+import { paintView } from './places.js';
 import { drawCreature, extent, itemSprite, drawTombstone, PLANT_ART } from './art.js';
 
 const W = 1080, BONE = '#eaf4ee', PANEL = '#0c1d23', CITRUS = '#ff9a4a', SOFT = '#93adab', SIGN = '"Barlow Condensed", "Arial Narrow", sans-serif', TYPE = '"Courier Prime", "Courier New", monospace';
@@ -8,7 +9,8 @@ function canvas(w, h) { const c = document.createElement('canvas'); c.width = w;
 function band(x, y, amp, seed, color, bottom) {
   x.beginPath(); x.moveTo(0, bottom); for (let i = 0; i <= 36; i++) { const a = i / 36 * W; x.lineTo(a, y + Math.sin(a / 150 + seed * 2.1) * amp + Math.sin(a / 61 + seed) * amp * 0.35); } x.lineTo(W, bottom); x.closePath(); x.fillStyle = color; x.fill();
 }
-function water(x, h, sand) {
+function water(x, h, sand, view) {
+  if (view) return paintView(x, W, h, view.place, view.light, { sand, near: false });
   x.fillStyle = '#17595f'; x.fillRect(0, 0, W, h);
   ['#134c54', '#104149', '#0d363f', '#0a2c35', '#08242c'].forEach((c, i) => band(x, sand * (0.13 + i * 0.17), 14, i, c, h));
   band(x, sand, 12, 2, '#4a453c', h); band(x, sand + 46, 9, 5, '#2b2d2f', h);
@@ -37,10 +39,10 @@ function label(x, text, cx, y) {
 const ready = () => Promise.all([`700 60px ${SIGN}`, `500 40px ${SIGN}`, `400 36px ${TYPE}`].map((f) => document.fonts.load(f))).catch(() => {});
 
 /** One resident, or what's left of one. */
-export async function portrait({ genes, hat, name, by, plaque, note, dead }) {
+export async function portrait({ genes, hat, name, by, plaque, note, dead, view }) {
   await ready();
   const [c, x] = canvas(W, 1350);
-  water(x, 1350, 660);
+  water(x, 1350, 660, view);
   plant(x, 'sargassum', 96, 740, 1.75); plant(x, 'fan', 975, 740, 1.5);
   if (dead) { const s = itemSprite(drawTombstone, 3); x.drawImage(s, 836 - s.width / 2, 742 - s.height * 0.88); }
   const look = { hat, blink: dead }, e = extent(genes, look), k = Math.min((dead ? 640 : 760) / e.w, 500 / e.h, 4.4);
@@ -58,11 +60,11 @@ export async function portrait({ genes, hat, name, by, plaque, note, dead }) {
 }
 
 /** Everybody who turned up, tallest at the back. */
-export async function group({ creatures, title, note }) {
+export async function group({ creatures, title, note, view }) {
   await ready();
   const who = [...creatures].sort((a, b) => b.size - a.size), per = who.length <= 6 ? 3 : who.length <= 16 ? 4 : who.length <= 25 ? 5 : 6, rows = Math.max(1, Math.ceil(who.length / per));
   const cell = (W - 60) / per, step = cell * 0.82, H = Math.round(190 + rows * step + 330), [c, x] = canvas(W, H);
-  water(x, H, H - 270);
+  water(x, H, H - 270, view);
   plant(x, 'mangrove', 80, H - 175, 1.4); plant(x, 'grass', 1000, H - 175, 1.4);
   for (let r = 0; r < rows; r++) {
     const row = who.slice(r * per, r * per + per);
