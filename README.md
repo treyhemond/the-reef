@@ -2,6 +2,7 @@
 
 A shared tank of real Florida animals, fresh and salt water mixed, for a few friends. Static page + one Netlify Function + Netlify Blobs.
 Site: `treys-reef` (team `treyhemond`, Free legacy plan). Separate from treyhemond.netlify.app.
+The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONTRIBUTING.md) to run your own copy or send a change.
 
 ## Where things are
 | What | File |
@@ -82,7 +83,7 @@ It has to live in Florida. Add an entry to `SPECIES` in `public/js/shared/parts.
 to `ANIMALS` in `public/js/art.js`. Never reuse or remove an id that a saved reef might hold.
 
 ## History
-Git, on this PC only. `main` is the version before Florida; the rework is on `florida`. Reefs saved before then are
+`main` is the version before Florida; the rework is on `florida`. Reefs saved before then are
 converted the first time they open (`upgrade` in `game/sim.mjs`): each made-up creature becomes its nearest real relative.
 
 ## Adding another group event
