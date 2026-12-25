@@ -106,11 +106,14 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     for (const [dx, dy, s, a] of [[9, 3, 1.5, 0.62], [-7, 4, 2.1, 0.42]]) { ctx.save(); ctx.globalAlpha = clamp(L.beamA * a * 1.6, 0, 0.6); ctx.beginPath(); ctx.rect(cam - 10, 722, vw / k + 20, 126); ctx.clip(); ctx.translate(t * dx, 722 + t * dy % 192); ctx.scale(s, s * 0.34); const x0 = (cam - t * dx - 10) / s; ctx.fillRect(x0, -600, (vw / k + 20) / s, 1400); ctx.restore(); }
     ctx.restore();
   }
+  // Where each far-off fish, blade of grass and speck of plankton belongs. Thrown once: hashing them every frame adds up.
+  const dice = (n, ...keys) => Array.from({ length: n }, (_, i) => keys.map((key) => hash(key + i)));
+  const fry = dice(Math.max(...PLACES.map((p) => p.school[1])), 'fx', 'fy', 'fr'), clumps = dice(8, 'gc', 'gy'), leaves = dice(64, 'gx', 'gh', 'gw', 'gl'), motes = dice(26, 'mx', 'my', 'mr');
   /** Small fish a long way off, minding their own business. Scenery, not residents. */
   function drawSchool() {
     const [color, n] = place.school, t = reduced ? 20 : clock, span = W + 900, way = Math.floor(t / (span / 26)) % 2 ? -1 : 1, q = (t % (span / 26)) * 26 - 450, cx = way > 0 ? q : W - q, cy = 330 + Math.sin(t * 0.11) * 90;
     ctx.fillStyle = mix(L.tone(color), L.haze, 0.15); ctx.beginPath();
-    for (let i = 0; i < n; i++) { const x = cx + (hash('fx' + i) - 0.5) * 250 + Math.sin(t * 0.7 + i) * 12, y = cy + (hash('fy' + i) - 0.5) * 110 + Math.sin(t * 0.9 + i * 1.9) * 9, r = 8 + hash('fr' + i) * 6, w = way * r; ctx.moveTo(x + w * 1.5, y); ctx.quadraticCurveTo(x, y - r * 0.75, x - w * 1.1, y); ctx.lineTo(x - w * 1.9, y - r * 0.6); ctx.lineTo(x - w * 1.9, y + r * 0.6); ctx.lineTo(x - w * 1.1, y); ctx.quadraticCurveTo(x, y + r * 0.75, x + w * 1.5, y); }
+    for (let i = 0; i < n; i++) { const [a, b, c] = fry[i], x = cx + (a - 0.5) * 250 + Math.sin(t * 0.7 + i) * 12, y = cy + (b - 0.5) * 110 + Math.sin(t * 0.9 + i * 1.9) * 9, r = 8 + c * 6, w = way * r; ctx.moveTo(x + w * 1.5, y); ctx.quadraticCurveTo(x, y - r * 0.75, x - w * 1.1, y); ctx.lineTo(x - w * 1.9, y - r * 0.6); ctx.lineTo(x - w * 1.9, y + r * 0.6); ctx.lineTo(x - w * 1.1, y); ctx.quadraticCurveTo(x, y + r * 0.75, x + w * 1.5, y); }
     ctx.fill();
   }
   /** Whatever grows here, leaning with the water. */
@@ -118,12 +121,12 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     const [dark, light, tall] = place.grass, t = reduced ? 0 : clock * (1 + gale() * 2);
     for (const [color, odd] of [[dark, 0], [light, 1]]) {
       ctx.fillStyle = L.tone(color); ctx.beginPath();
-      for (let i = odd; i < 64; i += 2) { const clump = Math.floor(i / 8), x = 330 + hash('gc' + clump) * (W - 640) + (hash('gx' + i) - 0.5) * 110; if (!onScreen(x, 60)) continue; const h = tall * (0.55 + hash('gh' + i) * 0.8), y = 748 + hash('gy' + clump) * 18, w = 4.4 + hash('gw' + i) * 3, lean = (hash('gl' + i) - 0.5) * 22 + Math.sin(t * 0.9 + x / 80 + i) * (9 + gale() * 26) * h / 90; ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.6 + lean * 0.25, y - h * 0.55, x + lean, y - h); ctx.quadraticCurveTo(x + w + lean * 0.25, y - h * 0.5, x + w, y); }
+      for (let i = odd; i < 64; i += 2) { const [cx, cy] = clumps[i >> 3], [a, b, c, q] = leaves[i], x = 330 + cx * (W - 640) + (a - 0.5) * 110; if (!onScreen(x, 60)) continue; const h = tall * (0.55 + b * 0.8), y = 748 + cy * 18, w = 4.4 + c * 3, lean = (q - 0.5) * 22 + Math.sin(t * 0.9 + x / 80 + i) * (9 + gale() * 26) * h / 90; ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.6 + lean * 0.25, y - h * 0.55, x + lean, y - h); ctx.quadraticCurveTo(x + w + lean * 0.25, y - h * 0.5, x + w, y); }
       ctx.fill();
     }
   }
   /** The water's own light on whatever is in it: bright on the back, dim underneath. */
-  function steep(img) { const x = img.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-atop'; const all = { night: 0.2, storm: 0.14, dusk: 0.06 }[L.light] ?? 0; if (all) { x.fillStyle = clear(L.water[1], all); x.fillRect(0, 0, img.width, img.height); } x.fillStyle = upright(x, 0, img.height, [[0.05, `rgba(${L.beam},.2)`], [0.45, `rgba(${L.beam},0)`], [0.55, clear(L.deep, 0)], [1, clear(L.deep, 0.42)]]); x.fillRect(0, 0, img.width, img.height); return img; }
+  function steep(img) { const x = img.getContext('2d'); const [w, h] = img.full ?? [img.width, img.height], [l, t] = img.at ?? [0, 0]; x.setTransform(1, 0, 0, 1, -l, -t); x.globalAlpha = 1; x.globalCompositeOperation = 'source-atop'; const all = { night: 0.2, storm: 0.14, dusk: 0.06 }[L.light] ?? 0; if (all) { x.fillStyle = clear(L.water[1], all); x.fillRect(0, 0, w, h); } x.fillStyle = upright(x, 0, h, [[0.05, `rgba(${L.beam},.2)`], [0.45, `rgba(${L.beam},0)`], [0.55, clear(L.deep, 0)], [1, clear(L.deep, 0.42)]]); x.fillRect(0, 0, w, h); return img; }
   // Soft light, made once and stretched as needed: plankton, jellies, and whatever is in the egg.
   const lamp = (r, g, b) => { const [c, x] = paper(128, 128), f = x.createRadialGradient(64, 64, 2, 64, 64, 64); f.addColorStop(0, `rgba(${r},${g},${b},.95)`); f.addColorStop(0.35, `rgba(${r},${g},${b},.32)`); f.addColorStop(1, `rgba(${r},${g},${b},0)`); x.fillStyle = f; x.fillRect(0, 0, 128, 128); return c; };
   const warm = lamp(255, 214, 130), cool = lamp(110, 240, 225);
@@ -215,7 +218,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
   function pictures(s) {
     if (!s.img) {
       const scale = Math.min(3, k * dpr * s.look * 1.1 * Math.min(2, sharp));
-      s.img = steep(sprite(s.c.genes, scale, { hat: s.c.hat })); s.shut = steep(sprite(s.c.genes, scale, { hat: s.c.hat, blink: true })); s.key = spriteKey(s.c);
+      s.img = steep(sprite(s.c.genes, scale, { hat: s.c.hat, trim: true })); s.shut = steep(sprite(s.c.genes, scale, { hat: s.c.hat, blink: true, trim: true })); s.key = spriteKey(s.c);
     }
     if (s.asleep) return s.shut;
     return clock % 7 > s.blinkAt && clock % 7 < s.blinkAt + 0.13 ? s.shut : s.img;
@@ -316,7 +319,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (s.move === 'crawl') {
       const foot = s.c.genes.species === 'conch' ? -2 : -6;
       ctx.translate(s.x, s.y + foot * size + moving * Math.abs(Math.sin(s.phase * 2)) * -2.5);
-      ctx.scale((s.turn || 0.01) * gulp, gulp + moving * Math.sin(s.phase * 2) * 0.02); ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      ctx.scale((s.turn || 0.01) * gulp, gulp + moving * Math.sin(s.phase * 2) * 0.02); wave(ctx, img, w, h);
     } else if (s.move === 'float') {
       const pulse = moving * Math.sin(s.phase * 1.3) * 0.045;
       ctx.translate(s.x, s.y + moving * Math.sin(s.phase * 0.8) * 7); ctx.scale((s.turn || 0.01) * (1 + pulse) * gulp, (1 - pulse) * gulp);
@@ -335,26 +338,35 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (kind === 'dart') s.wiggle = 1; else if (kind !== 'glow') s.wiggle = 0.4; puff(s.x, s.y - 20, 5);
     sparks.push({ x: s.x, y: s.y - 60 * s.look, heart: true, t: 0, r: 11 });
   }
+  /** A small sign over somebody's head, drawn once at the size it will be seen. `box` is x, y, w, h. */
+  function badge(key, [x, y, w, h], draw) {
+    const scale = k * dpr * Math.min(2, sharp); key += scale; let img = itemCache.get(key);
+    if (!img) { const [c, p] = paper(w * scale, h * scale); p.scale(scale, scale); p.translate(-x, -y); draw(p); itemCache.set(key, img = c); }
+    ctx.drawImage(img, x, y, w, h);
+  }
+  const drawZ = (c) => { c.fillStyle = '#cfe6ea'; c.textAlign = 'center'; c.font = '700 28px "Barlow Condensed", sans-serif'; c.fillText('z', 0, 0); };
+  function drawBubble(c, kind) {
+    c.lineJoin = c.lineCap = 'round'; c.fillStyle = kind === 'dire' ? '#f0553d' : '#d9e6df'; c.strokeStyle = INK; c.lineWidth = 3.4;
+    c.beginPath(); c.moveTo(-10, 14); c.lineTo(-19, 28); c.lineTo(4, 18); c.bezierCurveTo(28, 18, 28, -20, 2, -20); c.bezierCurveTo(-26, -20, -26, 10, -10, 14); c.closePath(); c.fill(); c.stroke();
+    if (kind === 'hungry') { c.fillStyle = '#f28f3b'; c.lineWidth = 2; for (const [a, b] of [[-9, 2], [2, -8], [11, 4]]) { c.beginPath(); c.arc(a, b, 4.4, 0, TAU); c.fill(); c.stroke(); } }
+    else if (kind === 'dire') { c.fillStyle = '#fff7dc'; c.fillRect(-2, -13, 6, 15); c.fillRect(-2, 6, 6, 6); }
+    else if (kind === 'rattled') { c.lineWidth = 3; c.beginPath(); c.moveTo(-14, 0); c.lineTo(-7, -8); c.lineTo(-1, 4); c.lineTo(6, -8); c.lineTo(14, 2); c.stroke(); }
+    else { c.fillStyle = '#e8553d'; c.fillRect(-2, -11, 6, 20); c.fillRect(-9, -4, 20, 6); }
+  }
   // Who needs something, readable from across the room.
   function drawMood(s) {
     if (s.id === focusId || !onScreen(s.x, 60)) return;
     const c = s.c, kind = s.mood === 'dire' ? 'dire' : c.stress >= 50 ? 'rattled' : s.mood === 'poor' ? 'ill' : s.mood === 'hungry' ? 'hungry' : null;
     if (s.huff > 0) { ctx.strokeStyle = '#ff806a'; ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.globalAlpha = Math.min(1, s.huff * 2); const a = s.x, b = s.y - 66 * s.look; ctx.beginPath(); ctx.moveTo(a - 16, b); ctx.lineTo(a - 8, b - 14); ctx.lineTo(a, b); ctx.lineTo(a + 8, b - 14); ctx.lineTo(a + 16, b); ctx.stroke(); ctx.globalAlpha = 1; return; }
     if (s.asleep && !kind) {
-      ctx.fillStyle = '#cfe6ea'; ctx.textAlign = 'center';
-      for (let i = 0; i < 3; i++) { const t = (clock * 0.28 + i / 3 + hash(s.id)) % 1; ctx.globalAlpha = Math.sin(t * Math.PI) * 0.75; ctx.font = `700 ${15 + t * 13}px "Barlow Condensed", sans-serif`; ctx.fillText('z', s.x + 24 * s.look + t * 26 + Math.sin(t * 6) * 5, s.y - 46 * s.look - t * 48); }
+      for (let i = 0; i < 3; i++) { const t = (clock * 0.28 + i / 3 + hash(s.id)) % 1; ctx.globalAlpha = Math.sin(t * Math.PI) * 0.75; const q = (15 + t * 13) / 28; ctx.save(); ctx.translate(s.x + 24 * s.look + t * 26 + Math.sin(t * 6) * 5, s.y - 46 * s.look - t * 48); ctx.scale(q, q); badge('z', [-12, -24, 24, 30], drawZ); ctx.restore(); }
       ctx.globalAlpha = 1; return;
     }
     if (!kind) return;
     const cycle = (clock + s.phase * 0.02 + hash(s.id) * 9) % 9; if (!reduced && kind !== 'dire' && cycle > 4.5) return;
     const size = s.look * 1.1, pop = reduced || kind === 'dire' ? 1 : clamp(Math.min(cycle, 4.5 - cycle) * 6, 0, 1), x = s.x + 40 * size, y = s.y - 74 * size - 8, sway = reduced ? 0 : Math.sin(clock * 2 + s.phase * 0.1) * 0.05;
     ctx.save(); ctx.translate(x, y); ctx.scale(pop * 0.8 || 0.01, pop * 0.8 || 0.01); ctx.rotate(sway);
-    ctx.lineJoin = ctx.lineCap = 'round'; ctx.fillStyle = kind === 'dire' ? '#f0553d' : '#d9e6df'; ctx.strokeStyle = INK; ctx.lineWidth = 3.4;
-    ctx.beginPath(); ctx.moveTo(-10, 14); ctx.lineTo(-19, 28); ctx.lineTo(4, 18); ctx.bezierCurveTo(28, 18, 28, -20, 2, -20); ctx.bezierCurveTo(-26, -20, -26, 10, -10, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (kind === 'hungry') { ctx.fillStyle = '#f28f3b'; ctx.lineWidth = 2; for (const [a, b] of [[-9, 2], [2, -8], [11, 4]]) { ctx.beginPath(); ctx.arc(a, b, 4.4, 0, TAU); ctx.fill(); ctx.stroke(); } }
-    else if (kind === 'dire') { ctx.fillStyle = '#fff7dc'; ctx.fillRect(-2, -13, 6, 15); ctx.fillRect(-2, 6, 6, 6); }
-    else if (kind === 'rattled') { ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-7, -8); ctx.lineTo(-1, 4); ctx.lineTo(6, -8); ctx.lineTo(14, 2); ctx.stroke(); }
-    else { ctx.fillStyle = '#e8553d'; ctx.fillRect(-2, -11, 6, 20); ctx.fillRect(-9, -4, 20, 6); }
+    badge(kind, [-28, -24, 54, 56], (c) => drawBubble(c, kind));
     ctx.restore();
   }
   function drawTag(s) {
@@ -368,7 +380,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (!img) itemCache.set(key, img = steep(itemSprite((c) => {
       c.globalAlpha = 0.3; c.fillStyle = INK; c.beginPath(); c.ellipse(4, 3, 62, 9, 0, 0, TAU); c.fill(); c.globalAlpha = 1; it.art(c);
       if (it.sway) { c.fillStyle = L.sand[it.z > 0.45 ? 1 : 0]; c.beginPath(); c.moveTo(-56, 13); c.quadraticCurveTo(-30, -7, 0, -5); c.quadraticCurveTo(34, -8, 58, 13); c.fill(); } // bedded in, not balanced on top
-    }, k * dpr * (Math.round(size * 10) / 10))));
+    }, k * dpr * (Math.round(size * 10) / 10), true)));
     return img;
   };
   function drawItem(it) {
@@ -381,7 +393,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (it.born != null) { const t = (clock - it.born) / 0.55 - 1; if (t >= 0) delete it.born; else { const e = Math.max(0.02, 1 + 2.7 * t * t * t + 1.7 * t * t); ctx.scale(e, e); } }
     if (it.egg && !reduced) ctx.rotate(Math.sin(clock * 9) * 0.05 * Math.max(0, Math.sin(clock * 0.9)) * (0.6 + it.done) + Math.sin(clock * 26) * 0.13 * eggShake);
     ctx.save(); ctx.translate(0, -h * (itemBox.foot / itemBox.h - 0.5));
-    if (it.sway && !reduced) wave(ctx, img, w, h, { phase: clock * (1.1 + gale() * 2) + x / 90 + it.push * 0.05, amp: it.push * 0.6 + (11 + gale() * 16) * (it.rope ? 0.4 : 1), vertical: true, fromTop: true, slices: fine ? 5 : 4 }); else ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    if (it.sway && !reduced) wave(ctx, img, w, h, { phase: clock * (1.1 + gale() * 2) + x / 90 + it.push * 0.05, amp: it.push * 0.6 + (11 + gale() * 16) * (it.rope ? 0.4 : 1), vertical: true, fromTop: true, slices: fine ? 5 : 4 }); else wave(ctx, img, w, h);
     ctx.restore();
     if (it.rope) {
       const t = clamp((clock - it.rope) / 0.4, 0, 1), a = 60 * size, up = -66 * size * (reduced ? 1 : 1 + Math.sin(t * Math.PI) * 0.35);
@@ -502,7 +514,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
   function drawGhost() {
     const size = itemSize(0.5), x = ghost.x * W, y = groundY(0.5) + 8, w = itemBox.w * size, h = itemBox.h * size, bob = reduced ? 0 : Math.sin(clock * 5) * 5;
     ctx.save(); ctx.translate(x, y); ctx.strokeStyle = '#9ff0e0'; ctx.lineWidth = 4; ctx.setLineDash([12, 9]); ctx.lineDashOffset = reduced ? 0 : -clock * 16; ctx.beginPath(); ctx.ellipse(0, 2, 78 * size, 17 * size, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-    ctx.globalAlpha = 0.92; ctx.drawImage(pictureOf({ kind: ghost.kind, art: ghost.art, z: 0.5 }, size), -w / 2, -h * itemBox.foot / itemBox.h + bob - 8, w, h); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.92; ctx.save(); ctx.translate(0, h / 2 - h * itemBox.foot / itemBox.h + bob - 8); wave(ctx, pictureOf({ kind: ghost.kind, art: ghost.art, z: 0.5 }, size), w, h); ctx.restore(); ctx.globalAlpha = 1;
     ctx.fillStyle = '#ff9a4a'; ctx.strokeStyle = INK; ctx.lineWidth = 3.4; ctx.lineJoin = 'round';
     for (const q of [-1, 1]) { ctx.beginPath(); ctx.moveTo(q * 100 * size, -30); ctx.lineTo(q * 84 * size, -46); ctx.lineTo(q * 84 * size, -14); ctx.closePath(); ctx.fill(); ctx.stroke(); } // it slides sideways
     ctx.restore();
@@ -519,7 +531,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     ctx.fillStyle = `rgba(${L.beam},.2)`; ctx.beginPath(); ctx.moveTo(0, visTop); for (let x = 0; x <= vw / k + 30; x += 30) ctx.lineTo(x, visTop + 9 + Math.sin(x / 46 + (reduced ? 0 : clock * 1.4)) * (3.5 + gale() * 6)); ctx.lineTo(vw / k + 30, visTop); ctx.fill(); // the waterline
     lens(); lay(near, cam);
     lens(s); ctx.translate(-cam, -visTop); drawNet(); drawGrass();
-    for (let i = 0; i < 26; i++) { const t = reduced ? 0 : clock, x = (hash('mx' + i) * W + Math.sin(t * 0.13 + i) * 40), y = visTop + 120 + hash('my' + i) * 560 + Math.sin(t * 0.21 + i * 2) * 26; shine(x, y, 9 + hash('mr' + i) * 10, L.glow * (0.2 + 0.16 * Math.sin(t * 0.8 + i * 1.7)), cool); } // plankton, idling
+    for (let i = 0; i < 26; i++) { const [a, b, c] = motes[i], t = reduced ? 0 : clock, x = (a * W + Math.sin(t * 0.13 + i) * 40), y = visTop + 120 + b * 560 + Math.sin(t * 0.21 + i * 2) * 26; if (onScreen(x, 20)) shine(x, y, 9 + c * 10, L.glow * (0.2 + 0.16 * Math.sin(t * 0.8 + i * 1.7)), cool); } // plankton, idling
     const back = [...items.values()].sort((a, b) => a.z - b.z);
     const all = [...swimmers.values()];
     for (const it of back) if (it.z < 0.55) drawItem(it);
@@ -550,7 +562,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
   function tick(ms) {
     raf = 0; if (reduced || document.hidden) { last = 0; return; }
     const raw = last ? (ms - last) / 1000 : 0.016, dt = Math.min(0.05, raw); last = ms; clock += dt;
-    if (raw < 0.25) { slow = lerp(slow, raw, 0.05); strain = raw > 0.024 ? strain + raw : Math.max(0, strain - raw * 2); if (strain > 2 && dprCap > 1) { dprCap = dprCap > 1.5 ? 1.5 : 1; strain = 0; resize(true); } } // struggling phone: draw fewer pixels
+    if (raw < 0.25) { slow = lerp(slow, raw, 0.05); strain = raw > 0.024 ? strain + raw : Math.max(0, strain - raw * 2); if (strain > 2 && dprCap > 1) { dprCap = dpr > 1.5 ? 1.5 : 1; strain = 0; resize(true); } } // struggling phone: draw fewer pixels
     if (fade && (fade.t += dt / 0.9) >= 1) fade = null;
     for (const s of swimmers.values()) step(s, dt);
     for (const p of [...pellets]) { p.y += 46 * dt; p.x += Math.sin(clock * 3 + p.y / 20) * 10 * dt; if (p.y > 760) pellets.splice(pellets.indexOf(p), 1); }
@@ -563,7 +575,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (waking) { dim = Math.max(0, dim - dt * 0.8); if (!dim) waking = false; } // eyes adjusting
     if (camGoal != null) { cam = lerp(cam, camGoal, Math.min(1, dt * camRate)); if (Math.abs(cam - camGoal) < 1) { camGoal = null; camRate = 5; } } else if (Math.abs(slide) > 4) { pan(-slide * dt * k * Z, 0); slide *= 0.94; }
     if (ghost && drag) { const px = drag.px, push = px < 54 ? -1 : px > vw - 54 ? 1 : 0; if (push) { cam = clamp(cam + push * 420 * dt, 0, maxCam()); carry(px); } }
-    draw(); raf = requestAnimationFrame(tick);
+    draw(); raf ||= requestAnimationFrame(tick); // resize() above may have booked the next frame already: never run two loops
   }
   function redraw() {
     if (!far || !reef) return;

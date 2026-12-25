@@ -240,17 +240,31 @@ export const boxOf = (genes) => (ANIMALS[genes.species]?.long ? LONG : BOX);
 const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
 
 export function sprite(genes, scale, opts) {
-  const box = boxOf(genes), c = canvasOf(box.w * scale, box.h * scale), x = c.getContext('2d');
-  x.scale(scale, scale); x.translate(box.w / 2, box.h / 2);
-  drawCreature(x, genes, opts);
-  return c;
+  const box = boxOf(genes);
+  return paint(box.w, box.h, scale, opts?.trim, (x) => { x.translate(box.w / 2, box.h / 2); drawCreature(x, genes, opts); });
+}
+// Most of a frame is empty water, and empty pixels cost as much to draw as full ones. A trimmed sprite keeps
+// only the part with ink on it, and remembers where that sat (`at`) in the frame it was cut from (`full`).
+const TRIM = 0.25; let scrap = null;
+function paint(w, h, scale, trim, draw) {
+  const W = Math.max(1, Math.ceil(w * scale)), H = Math.max(1, Math.ceil(h * scale)); let l = 0, t = 0, r = W, b = H;
+  if (trim) { // sketch it small to find the edges
+    const a = Math.ceil(w * TRIM), o = Math.ceil(h * TRIM), x = scrap ??= canvasOf(1, 1).getContext('2d', { willReadFrequently: true }); x.canvas.width = a; x.canvas.height = o;
+    x.scale(TRIM, TRIM); draw(x); const { data } = x.getImageData(0, 0, a, o); l = a; t = o; r = b = 0;
+    for (let i = 3, n = 0; i < data.length; i += 4, n++) if (data[i]) { const px = n % a, py = (n - px) / a; if (px < l) l = px; if (px >= r) r = px + 1; if (py < t) t = py; if (py >= b) b = py + 1; }
+    const q = scale / TRIM; l = Math.max(0, Math.floor((l - 1) * q)); t = Math.max(0, Math.floor((t - 1) * q)); r = Math.min(W, Math.ceil((r + 1) * q)); b = Math.min(H, Math.ceil((b + 1) * q));
+    if (r <= l || b <= t) { l = t = 0; r = W; b = H; }
+  }
+  const c = canvasOf(r - l, b - t), x = c.getContext('2d'); if (trim) { c.at = [l, t]; c.full = [W, H]; }
+  x.translate(-l, -t); x.scale(scale, scale); draw(x); return c;
 }
 
 /** Draw a sprite bent along its length (or height, for the upright and the leafy).
     Each slice is sheared to meet the next one, so the ink line never steps. */
 export function wave(ctx, img, w, h, { phase = 0, amp = 0, vertical = false, fromTop = false, slices = 9 } = {}) {
-  if (!amp) { ctx.drawImage(img, -w / 2, -h / 2, w, h); return; }
-  const n = slices, iw = img.width, ih = img.height, m = ctx.getTransform(), a = m.a, b = m.b, c = m.c, d = m.d, e = m.e, f = m.f; // plain numbers: reading a matrix is slow
+  const [iw, ih] = img.full ?? [img.width, img.height], [l, t] = img.at ?? [0, 0], r = l + img.width, u = t + img.height; // the frame, and where the ink is in it
+  if (!amp) { ctx.drawImage(img, -w / 2 + w * l / iw, -h / 2 + h * t / ih, w * img.width / iw, h * img.height / ih); return; }
+  const n = slices, m = ctx.getTransform(), a = m.a, b = m.b, c = m.c, d = m.d, e = m.e, f = m.f; // plain numbers: reading a matrix is slow
   const bend = vertical
     ? (t) => { const q = fromTop ? 1 - t : t; return Math.sin(phase - q * 2.6) * amp * q * q; } // q: 1 at the loose end
     : (t) => { const q = 1 - t; return Math.sin(phase - q * 3.4) * amp * (0.12 + q * q); };
@@ -258,14 +272,18 @@ export function wave(ctx, img, w, h, { phase = 0, amp = 0, vertical = false, fro
     const to = bend((i + 1) / n);
     if (vertical) {
       const y0 = -h / 2 + h * i / n, lean = (to - from) / (h / n), off = from - lean * y0;
-      const sy = Math.floor(ih * i / n), sh = Math.min(ih - sy, Math.ceil(ih / n) + 2);
-      ctx.setTransform(a, b, c + a * lean, d + b * lean, e + a * off, f + b * off);
-      ctx.drawImage(img, 0, sy, iw, sh, -w / 2, -h / 2 + h * sy / ih, w, h * sh / ih);
+      const y = Math.floor(ih * i / n), sy = Math.max(t, y), sh = Math.min(u, y + Math.ceil(ih / n) + 2) - sy;
+      if (sh > 0) {
+        ctx.setTransform(a, b, c + a * lean, d + b * lean, e + a * off, f + b * off);
+        ctx.drawImage(img, 0, sy - t, img.width, sh, -w / 2 + w * l / iw, -h / 2 + h * sy / ih, w * img.width / iw, h * sh / ih);
+      }
     } else {
       const x0 = -w / 2 + w * i / n, lean = (to - from) / (w / n), off = from - lean * x0;
-      const sx = Math.floor(iw * i / n), sw = Math.min(iw - sx, Math.ceil(iw / n) + 2);
-      ctx.setTransform(a + c * lean, b + d * lean, c, d, e + c * off, f + d * off);
-      ctx.drawImage(img, sx, 0, sw, ih, -w / 2 + w * sx / iw, -h / 2, w * sw / iw, h);
+      const x = Math.floor(iw * i / n), sx = Math.max(l, x), sw = Math.min(r, x + Math.ceil(iw / n) + 2) - sx;
+      if (sw > 0) {
+        ctx.setTransform(a + c * lean, b + d * lean, c, d, e + c * off, f + d * off);
+        ctx.drawImage(img, sx - l, 0, sw, img.height, -w / 2 + w * sx / iw, -h / 2 + h * t / ih, w * sw / iw, h * img.height / ih);
+      }
     }
     from = to;
   }
@@ -345,11 +363,8 @@ export const MISCHIEF_ART = {
 };
 
 const itemBox = { w: 210, h: 230, foot: 216 };
-export function itemSprite(draw, scale) {
-  const c = canvasOf(itemBox.w * scale, itemBox.h * scale), x = c.getContext('2d');
-  x.scale(scale, scale); x.translate(itemBox.w / 2, itemBox.foot); x.lineJoin = 'round'; x.lineCap = 'round';
-  draw(x);
-  return c;
+export function itemSprite(draw, scale, trim = false) {
+  return paint(itemBox.w, itemBox.h, scale, trim, (x) => { x.translate(itemBox.w / 2, itemBox.foot); x.lineJoin = 'round'; x.lineCap = 'round'; draw(x); });
 }
 export { itemBox };
 
