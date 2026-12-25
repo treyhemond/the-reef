@@ -56,7 +56,7 @@ The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONT
   Changing `REEF_SECRET` signs everyone out and breaks every PIN.
 
 ## Touching the tank
-Tap ripples, drag stirs (and pans on a phone), press and hold calls them over, holding a resident pets it, two
+Tap ripples, drag looks around (or stirs the water, when the whole tank already fits), press and hold calls them over, holding a resident pets it, two
 fingers zoom (Ctrl and the wheel with a mouse). All of it is local to the screen: nothing is sent, saved or spent.
 Feed, then touch the water, is the one gesture that costs an action.
 
