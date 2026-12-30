@@ -85,6 +85,7 @@ function thanks(o) { const ch = reef.story.chapter; if (o?.story > 1 && ch && o.
 function apply(next) {
   const was = reef?.story?.chapter, ch = next.story.chapter;
   if (was && ch && was.at === ch.at && ch.stage > was.stage) setTimeout(() => { if (!sheet.open && !placing) chapterSheet(); }, 3200); // give them a moment to see it land
+  const spent = reef?.me?.id === next.me.id && reef?.me?.actionsLeft > next.me.actionsLeft;
   reef = next; skew = next.now - Date.now(); lastSync = Date.now();
   const last = Math.max(next.openedAt, next.graves[0]?.diedAt ?? 0, ...next.log.filter((e) => INCIDENTS.has(e.kind)).map((e) => e.t));
   const read = readBottles(); for (const b of next.bottles) b.read = b.by === next.me.id || read.includes(b.id);
@@ -92,7 +93,7 @@ function apply(next) {
   scene.setReef(next);
   sound.mood({ night: scene.stats().light === 'night', storm: next.event?.kind === 'storm' ? 1 - Math.min(1, Math.max(0, (next.event.endsAt - next.now) / (next.event.endsAt - next.event.at))) : 0, giant: next.visitor?.kind === 'rightwhale' });
   $('hud').hidden = $('dock').hidden = false; document.body.classList.remove('closed');
-  $('pips').replaceChildren(...Array.from({ length: next.me.actionsPerDay }, (_, i) => h('i', { class: i < next.me.actionsLeft ? 'on' : '' })));
+  $('pips').replaceChildren(...Array.from({ length: next.me.actionsPerDay }, (_, i) => h('i', { class: i < next.me.actionsLeft ? 'on' : spent && i === next.me.actionsLeft ? 'pop' : '' })));
   $('btn-me').setAttribute('aria-label', `${next.me.name}: ${plural(next.me.actionsLeft, 'action')} left today. Open your page.`);
   for (const b of $('dock').children) b.classList.toggle('spent', !next.me.actionsLeft || (b.dataset.do === 'release' && (!next.me.releasesLeft || next.me.creatures >= next.me.maxCreatures)));
   paintBanner();

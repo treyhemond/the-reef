@@ -27,7 +27,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
   const swimmers = new Map(), items = new Map(), pellets = [], bubbles = [], dust = [];
   let W = WIDE, vw = 1, vh = 1, dpr = 1, dprCap = 2, k = 1, visTop = 0, cam = 0, camGoal = null, camRate = 5, slide = 0;
   let fine = 1, moving = 0; // `fine`: how sharp things are painted. `dpr`: how sharp the screen is right now, lower while the view slides
-  let far, mid, near, front, veil = null, veilFor = '', reef = null, focusId = null, hoverId = null, cover = 0, reduced = false, raf = 0, last = 0, clock = 0, slow = 0, strain = 0;
+  let far, mid, near, front, veil = null, veilFor = '', reef = null, focusId = null, hoverId = null, cover = 0, reduced = false, raf = 0, last = 0, clock = 0, current = 0, slow = 0, strain = 0;
   let itemCache = new Map(), lightName = 'day', place = PLACES[0], L = paletteFor(place.id, 'day'), fade = null, forcedHour = null, ghost = null, dim = 0, waking = false, tagged = new Set(), tagTimer = 0;
   let slime = null, wipe = null, eggShake = 0, tied = 0;
   let Z = 1, ox = 0, oy = 0, unzoom = false; // pinch zoom, and how far into the zoomed picture we are looking
@@ -150,7 +150,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     const [dark, light, tall] = place.grass, t = reduced ? 0 : clock * (1 + gale() * 2);
     for (const [color, odd] of [[dark, 0], [light, 1]]) {
       ctx.fillStyle = L.tone(color); ctx.beginPath();
-      for (let i = odd; i < 64; i += 2) { const [cx, cy] = clumps[i >> 3], [a, b, c, q] = leaves[i], x = 330 + cx * (W - 640) + (a - 0.5) * 110; if (!onScreen(x, 60)) continue; const h = tall * (0.55 + b * 0.8), y = 748 + cy * 18, w = 4.4 + c * 3, lean = (q - 0.5) * 22 + Math.sin(t * 0.9 + x / 80 + i) * (9 + gale() * 26) * h / 90; ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.6 + lean * 0.25, y - h * 0.55, x + lean, y - h); ctx.quadraticCurveTo(x + w + lean * 0.25, y - h * 0.5, x + w, y); }
+      for (let i = odd; i < 64; i += 2) { const [cx, cy] = clumps[i >> 3], [a, b, c, q] = leaves[i], x = 330 + cx * (W - 640) + (a - 0.5) * 110; if (!onScreen(x, 60)) continue; const h = tall * (0.55 + b * 0.8), y = 748 + cy * 18, w = 4.4 + c * 3, lean = current * h * 0.14 + (q - 0.5) * 22 + Math.sin(t * 0.9 + x / 80 + i) * (9 + gale() * 26) * h / 90; ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.6 + lean * 0.25, y - h * 0.55, x + lean, y - h); ctx.quadraticCurveTo(x + w + lean * 0.25, y - h * 0.5, x + w, y); }
       ctx.fill();
     }
   }
@@ -175,6 +175,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
   /** Nobody can read fine detail while it slides past, so a phone draws fewer pixels until the view comes to rest. */
   function sharpness() { const next = moving > 0 ? Math.min(fine, Math.max(1, fine * 0.72)) : fine; if (next !== dpr) { dpr = next; fitCanvas(); } }
   function resize(keepSprites = false) {
+    if (canvas.clientWidth !== vw || canvas.clientHeight !== vh) fade = null;
     vw = canvas.clientWidth || innerWidth; vh = canvas.clientHeight || innerHeight; fitWorld();
     fine = dpr = Math.min(dprCap, devicePixelRatio || 1);
     k = Math.max(vh / H, vw / W);
@@ -199,9 +200,14 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(veil, 0, 0, canvas.width, canvas.height);
   }
-  function relight() {
+  function rememberView() {
+    if (reduced || !reef || !far || canvas.clientWidth !== vw || canvas.clientHeight !== vh) return;
+    const [c, x] = paper(canvas.width, canvas.height); x.drawImage(canvas, 0, 0); fade = { img: c, t: 0 };
+  }
+  function relight(first = false) {
     const next = reef?.event?.kind === 'storm' ? 'storm' : lightAt(forcedHour ?? hourAt((reef?.now ?? Date.now()) + (reef ? clockSince() : 0)));
     if (next === lightName) return false;
+    if (!first) rememberView();
     lightName = next; L = paletteFor(place.id, next); return true;
   }
   const maxCam = () => Math.max(0, W - vw / k);
@@ -218,7 +224,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
   function setReef(next) {
     const first = !reef, was = reef;
     reef = next; reefAt = performance.now();
-    if ([fitWorld(), relight()].some(Boolean)) resize(); // both must run
+    if ([fitWorld(), relight(first)].some(Boolean)) resize(); // both must run
     const ids = new Set();
     for (const c of next.creatures) {
       if (c.status !== 'alive') continue;
@@ -232,7 +238,9 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
       if (s.key !== spriteKey(c)) s.img = null;
       const eloping = c.seeing && !s.c?.seeing, arrived = !s.c;
       s.c = c; if (eloping) { aim(s, c); s.wait = 0; if (reduced || first || arrived) { s.x = s.tx; s.y = s.ty; } }
-      s.mood = conditionOf(c).mood; s.look = lookSize(c.size) * bodyOf(c.genes).bulk;
+      const bulk = bodyOf(c.genes).bulk;
+      s.mood = conditionOf(c).mood; s.look = lookSize(c.size) * bulk;
+      s.period = 1.6 + (bulk - 0.7) * 6;
     }
     for (const id of swimmers.keys()) if (!ids.has(id)) swimmers.delete(id);
     const before = new Set(items.keys()); items.clear();
@@ -339,12 +347,21 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
       if (snack) speed = 210; if (s.wiggle > 0.6) speed *= 3;
       s.vx = lerp(s.vx, dx / (d || 1) * speed, dt * 2); s.vy = lerp(s.vy, dy / (d || 1) * speed * (s.move === 'swim' ? 0.7 : 1), dt * 2);
     }
-    s.x += s.vx * dt; s.y += s.vy * dt;
+    // A few beats, then coast. Both cosines average out over a whole stride.
+    let pace = 1, drift = 0;
+    if (s.move === 'swim' && !s.asleep && !s.dozing && !s.eats && !called && !s.shy && !pal && !prey && !c.seeing && !s.huff && !s.wiggle && s.mood !== 'dire') {
+      if (s.wait <= 0) {
+        const beat = TAU * (clock / s.period + s.phase0);
+        pace += 0.62 * Math.cos(beat) + 0.16 * Math.cos(2 * beat);
+      }
+      drift = current * 12 * clamp(Math.min(s.x, W - s.x) / 90, 0, 1);
+    }
+    s.x += (s.vx * pace + drift) * dt; s.y += s.vy * pace * dt;
     if (s.move === 'crawl') s.y = lerp(s.y, groundY(s.z) - 30, dt * 1.6); else if (lure || s.shy) s.y = clamp(s.y, visTop + 40, 790);
     s.x = clamp(s.x, -40, W + 40);
     if (Math.abs(s.vx) > 3) s.face = Math.sign(s.vx);
     s.turn = lerp(s.turn, s.face, Math.min(1, dt * 5));
-    s.phase += dt * (s.asleep ? 0.8 : 2.2 + Math.hypot(s.vx, s.vy) * 0.055 + (s.wiggle > 0 ? 10 : 0));
+    s.phase += dt * pace * (s.asleep ? 0.8 : 2.2 + Math.hypot(s.vx, s.vy) * 0.055 + (s.wiggle > 0 ? 10 : 0));
   }
   const podium = (s) => [clamp(s.x, cam + (vw < 820 ? 90 : 140) / k, cam + (paneW() - (vw < 820 ? 90 : 140)) / k), cover ? visTop + (vh - cover) * 0.54 / k : s.move === 'crawl' ? s.y : clamp(s.y, visTop + 160, 600)];
   const onScreen = (x, w) => x > cam - w && x < cam + vw / k + w;
@@ -440,6 +457,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (it.kind === 'lighthouse' || it.egg) shine(x, y - (it.egg ? 50 : 122) * size, (it.egg ? 115 : 80) * size, L.glow * (0.5 + (reduced ? 0 : 0.08 * Math.sin(clock * 1.3 + x))));
     it.push = (it.push ?? 0) * 0.955;
     ctx.save(); ctx.translate(x, y);
+    if (it.sway && current) ctx.rotate(current * (it.rope ? 0.035 : 0.085));
     if (it.born != null) { const t = (clock - it.born) / 0.55 - 1; if (t >= 0) delete it.born; else { const e = Math.max(0.02, 1 + 2.7 * t * t * t + 1.7 * t * t); ctx.scale(e, e); } }
     if (it.egg && !reduced) ctx.rotate(Math.sin(clock * 9) * 0.05 * Math.max(0, Math.sin(clock * 0.9)) * (0.6 + it.done) + Math.sin(clock * 26) * 0.13 * eggShake);
     ctx.save(); ctx.translate(0, -h * (itemBox.foot / itemBox.h - 0.5));
@@ -592,7 +610,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     ctx.fillStyle = `rgba(${L.beam},.2)`; ctx.beginPath(); ctx.moveTo(0, visTop); for (let x = 0; x <= vw / k + 30; x += 30) ctx.lineTo(x, visTop + 9 + Math.sin(x / 46 + (reduced ? 0 : clock * 1.4)) * (3.5 + gale() * 6)); ctx.lineTo(vw / k + 30, visTop); ctx.fill(); // the waterline
     lens(); lay(near, cam);
     lens(s); ctx.translate(-cam, -visTop); drawNet(); drawGrass();
-    for (let i = 0; i < 26; i++) { const [a, b, c] = motes[i], t = reduced ? 0 : clock, x = (a * W + Math.sin(t * 0.13 + i) * 40), y = visTop + 120 + b * 560 + Math.sin(t * 0.21 + i * 2) * 26; if (onScreen(x, 20)) shine(x, y, 9 + c * 10, L.glow * (0.2 + 0.16 * Math.sin(t * 0.8 + i * 1.7)), cool); } // plankton, idling
+    for (let i = 0; i < 26; i++) { const [a, b, c] = motes[i], t = reduced ? 0 : clock, x = (a * W + current * 22 + Math.sin(t * 0.13 + i) * 40), y = visTop + 120 + b * 560 + Math.sin(t * 0.21 + i * 2) * 26; if (onScreen(x, 20)) shine(x, y, 9 + c * 10, L.glow * (0.2 + 0.16 * Math.sin(t * 0.8 + i * 1.7)), cool); } // plankton, idling
     const back = [...items.values()].sort((a, b) => a.z - b.z);
     drawCalf();
     const all = [...swimmers.values()];
@@ -619,9 +637,14 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (fade) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - fade.t; ctx.drawImage(fade.img, 0, 0, canvas.width, canvas.height); ctx.globalAlpha = 1; }
     if (dim > 0.01) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(3,10,13,${(dim * 0.94).toFixed(3)})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   }
+  // A passing swell, with quiet water between swells.
+  function surge(t) {
+    const u = t % 13;
+    return u < 5 ? Math.sin(Math.PI * u / 5) ** 2 * (t % 26 < 13 ? 1 : -1) : 0;
+  }
   function tick(ms) {
     raf = 0; if (reduced || document.hidden) { last = 0; return; }
-    const raw = last ? (ms - last) / 1000 : 0.016, dt = Math.min(0.05, raw); last = ms; clock += dt;
+    const raw = last ? (ms - last) / 1000 : 0.016, dt = Math.min(0.05, raw); last = ms; clock += dt; current = surge(clock);
     if (raw < 0.25) { slow = lerp(slow, raw, 0.05); strain = raw > 0.024 ? strain + raw : Math.max(0, strain - raw * 0.7); if (strain > 2 && dprCap > 1 && moving <= 0) { dprCap = fine > 1.5 ? 1.5 : 1; strain = 0; resize(true); } } // struggling phone: draw fewer pixels
     if (fade && (fade.t += dt / 0.9) >= 1) fade = null;
     for (const s of swimmers.values()) step(s, dt);
@@ -760,7 +783,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
 
   return {
     setReef,
-    setReduced(v) { if (v === reduced) return; reduced = v; if (v) { moving = slide = 0; sharpness(); pellets.length = bubbles.length = dust.length = sparks.length = rings.length = inks.length = 0; wipe = null; fade = null; letGo(); if (waking) { waking = false; dim = 0; } } setTimeout(redraw, 30); },
+    setReduced(v) { if (v === reduced) return; reduced = v; if (v) { current = 0; moving = slide = 0; sharpness(); pellets.length = bubbles.length = dust.length = sparks.length = rings.length = inks.length = 0; wipe = null; fade = null; letGo(); if (waking) { waking = false; dim = 0; } } setTimeout(redraw, 30); },
     /** Lights out, until arrive(). */
     dark() { dim = 1; waking = false; redraw(); },
     arrive() {
@@ -795,7 +818,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     toRock(id) { const s = swimmers.get(id); if (s) this.lookAt(s.tx / W); },
     lookAt(x01) { flat(); glide(clamp(x01 * W - vw / k / 2, 0, maxCam())); },
     /** Move the whole tank somewhere else. Same animals, new view. */
-    setPlace(id) { const next = placeOf(id); if (next === place) return; if (!reduced && reef && far) { const [c, x] = paper(canvas.width, canvas.height); x.drawImage(canvas, 0, 0); fade = { img: c, t: 0 }; } place = next; L = paletteFor(place.id, lightName); resize(); },
+    setPlace(id) { const next = placeOf(id); if (next === place) return; rememberView(); place = next; L = paletteFor(place.id, lightName); resize(); },
     palette: () => L,
     view: () => ({ place: place.id, light: lightName }),
     setHour(h) { forcedHour = h; if (relight()) resize(); },
