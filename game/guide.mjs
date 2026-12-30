@@ -38,14 +38,19 @@ export function shellsFor(s, player, now) {
   }).filter((x) => !found.includes(x.id));
 }
 function kindOf(s, player, id) {
-  let at = hash01(`${s.born}${player.id}${id}kind`) * SHELLS.reduce((n, x) => n + x.odds, 0);
-  return SHELLS.find((x) => (at -= x.odds) < 0) ?? SHELLS[0];
+  const { find } = player.firsts;
+  if (find?.id === id) return SHELLS.find((x) => x.id === find.kind);
+  // The first thing anyone ever digs up is something the reef hasn't got, while there's something left.
+  const unseen = player.shells ? [] : SHELLS.filter((x) => !s.shells[x.id]), from = unseen.length ? unseen : SHELLS;
+  let at = hash01(`${s.born}${player.id}${id}kind`) * from.reduce((n, x) => n + x.odds, 0);
+  return from.find((x) => (at -= x.odds) < 0) ?? from[0];
 }
 export function dig(s, player, day, now, input) {
   const id = String(input.id ?? ''), kind = kindOf(s, player, id);
   if (day.shells.includes(id)) return { shell: kind.id, repeat: true, message: `${kind.label}. ${kind.fact}` };
   if (!shellsFor(s, player, now).some((x) => x.id === id)) throw new GameError('tide', 'The tide got there first. There are new ones out.', 409);
   day.shells.push(id);
+  if (!player.shells) player.firsts.find = { id, kind: kind.id };
   player.shells ??= {}; player.shells[kind.id] = (player.shells[kind.id] ?? 0) + 1;
   const page = s.shells[kind.id], had = open(s);
   if (page) page.n++;

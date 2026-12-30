@@ -96,6 +96,7 @@ export const BALANCE = {
   eventNeedBase: 1,          // help needed = base + this many per recently active player
   eventNeedPerPlayer: 1.3,
   eventNeedMax: 9,
+  eventActiveDays: 3,        // who counts as recently active. If people drift off, the need comes down
   stormWarningHours: 36,
   stormPrepMax: 0.9,         // full prep removes this share of the damage
   stormPlantLoss: 0.45,
@@ -112,6 +113,14 @@ export const BALANCE = {
   bloomBonusHealth: 12,
   eggHours: 96,
   maxEveryones: 3,           // communal creatures at once
+
+  // ---- A new player's first week ---------------------------------------
+  firstWeekDays: 7,          // after this it's left to chance, like everything else
+  firstScareHours: 24,       // from here on, one of theirs goes missing...
+  firstScareAway: [8, 20],   // ...for this long, and always comes back
+  firstGroupHours: 30,       // from here on, a group event if they haven't seen one...
+  firstGroupGapHours: 24,    // ...at least this long after the last...
+  firstGroupVisitWithinHours: 24, // ...and only if somebody has been in this recently, so never for one visit and gone
 
   // ---- Free things, no action needed -----------------------------------
   shellsPerDay: 3,           // buried for each player, new at midnight Eastern

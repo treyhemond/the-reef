@@ -14,11 +14,13 @@ The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONT
 | Breeding: mixing parents, nests, baby names | `game/breeding.mjs` |
 | Friendships and grudges | `game/bonds.mjs` |
 | Reef records | `game/records.mjs` |
+| A new player's first week | `game/firsts.mjs` |
 | Field guide, shells, bottles, rare visitors (rules) | `game/guide.mjs` |
 | Visitors and their seasons, shell odds, prizes | `public/js/shared/finds.js` |
 | Drawings of visitors, shells, bottles, prizes | `public/js/finds-art.js` |
 | Sound (made on the device, no audio files, off by default) | `public/js/sound.js` |
-| Postcards and group photos (drawn on the phone, nothing uploaded) | `public/js/postcard.js` |
+| Postcards, group photos and the news card (drawn on the phone, nothing uploaded) | `public/js/postcard.js` |
+| What counts as news | `public/js/shared/news.js` |
 | What players may do, daily limits | `game/rules.mjs` |
 | Conflict-safe saving | `game/store.mjs` |
 | Permanent copies, history, restoring | `game/snapshots.mjs` |
@@ -84,6 +86,18 @@ Neither of these costs an action. Limits are in `game/balance.mjs`.
 The field guide belongs to the whole reef: animals kept, shells found, visitors seen, each with who was first.
 Filling it unlocks four decorations (`PRIZES`). A rare visitor passes through behind the reef in its real Florida
 season. It touches nothing, and only counts if somebody was there to see it.
+
+## A new player's first week
+Three things are certain instead of left to chance: the first thing they dig up is new to the reef, one of their
+animals goes missing and comes back, and there is a group event if they haven't seen one. Never a hurricane, and
+nothing starts unless somebody has visited in the last day. Numbers are in `game/balance.mjs`.
+
+## Group events
+The turns needed depend on how many people were active in the last three days. If some drift off, the number comes
+down, but the last turn always has to be taken by somebody.
+
+"Send today's news to the group chat" (the report on the way in, the log, and any event) draws the day's biggest
+log lines and any event that needs help. The invite link is never in the picture.
 
 ## Places
 Mangroves, Spring, Coral reef, Shipwreck, Cypress swamp and Under the pier. Each player picks their own view with the

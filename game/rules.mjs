@@ -25,7 +25,7 @@ export function addPlayer(s, now, { name, pin }) {
   if (Object.keys(s.players).length >= B.maxPlayers) throw new GameError('full', 'The reef has all the keepers it can take.', 409);
   const id = newId(s, 'p');
   const player = {
-    id, name, key: nameKey(name), pin, epoch: 1, joinedAt: now, activeAt: now, seen: s.seq, goneFrom: s.seq, acts: [],
+    id, name, key: nameKey(name), pin, epoch: 1, joinedAt: now, activeAt: now, seen: s.seq, goneFrom: s.seq, acts: [], firsts: {},
   };
   s.players[id] = player;
   say(s, now, 'joined', { player, actor: id });

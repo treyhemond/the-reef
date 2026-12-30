@@ -7,13 +7,14 @@ import { say, fullName, ownerName } from './log.mjs';
 import { HOUR, DAY, GameError, clamp, roll, between, pick, spanText } from './util.mjs';
 import { happenings } from './events.mjs';
 import { nests } from './breeding.mjs';
+import { firstWeek } from './firsts.mjs';
 import { bonds, mourn } from './bonds.mjs';
 import { records } from './records.mjs';
 import { tides, backfill } from './guide.mjs';
 import { dietOf, bodyOf, modernGenes, MODERN_KIND, PLANTS, DECOR, EXTRA_DECOR } from '../public/js/shared/parts.js';
 import { PRIZES } from '../public/js/shared/finds.js';
 
-export const VERSION = 5; // 4: the reef moved to Florida. 5: the field guide
+export const VERSION = 6; // 4: the reef moved to Florida. 5: the field guide. 6: a better first week
 
 export function freshReef(now, seed) {
   const state = {
@@ -42,6 +43,7 @@ export function upgrade(s) {
   for (const it of [...s.plants, ...s.decor]) it.kind = MODERN_KIND[it.kind] ?? it.kind;
   s.shells ??= {}; s.sightings ??= {}; s.bottles ??= []; s.visitor ??= null; s.lastVisitorAt ??= s.simAt; s.lastVisitorKind ??= null;
   if (!s.guide) { s.guide = {}; backfill(s); }
+  for (const p of Object.values(s.players)) p.firsts ??= s.lastEventKind && (s.event?.at ?? s.lastEventAt) > p.joinedAt ? { group: s.event?.at ?? s.lastEventAt } : {};
   s.v = VERSION;
   return s;
 }
@@ -214,7 +216,7 @@ function flavour(s, t) {
 const events = (s, t) => happenings(s, t, { goMissing, canGoMissing });
 
 // Anything else that should happen by itself slots in here.
-export const SYSTEMS = [water, events, hunger, health, growth, hunting, wandering, nests, bonds, plants, tides, records, flavour];
+export const SYSTEMS = [water, events, hunger, health, growth, hunting, wandering, firstWeek, nests, bonds, plants, tides, records, flavour];
 
 /** Bring the reef up to `now`. Returns true if any time passed (so it needs saving). */
 export function advance(s, now) {

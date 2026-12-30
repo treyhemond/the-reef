@@ -80,6 +80,35 @@ export async function group({ creatures, title, note, view }) {
   return c;
 }
 
+/** The day's news. `wanted` is [heading, detail] while a group event needs people. */
+export async function news({ lines, cast, date, wanted, note, view }) {
+  await ready();
+  const size = 40, step = size * 1.27, gap = 26, top = 560;
+  const ruler = canvas(1, 1)[1]; ruler.font = `400 ${size}px ${TYPE}`;
+  const items = lines.map((t) => wrap(ruler, t, W - 230, 4));
+  const words = items.reduce((n, l) => n + l.length * step + gap, 0), call = wanted ? 176 : 0, H = Math.round(top + 170 + words + call + 110 + 50);
+  const [c, x] = canvas(W, H);
+  water(x, H, top - 60, view);
+  cast.forEach((o, i) => {
+    const look = { hat: o.hat, blink: o.dead }, e = extent(o.genes, look), wide = (W - 100) / cast.length, k = Math.min(wide * 0.92 / e.w, 330 / e.h, 3.4);
+    x.save(); x.translate(W / 2 + (i - (cast.length - 1) / 2) * wide, 300 + (i % 2) * 40); if (o.dead) { x.rotate(Math.PI); x.filter = 'grayscale(.9)'; } creature(x, o.genes, look, 0, 0, k, e); x.restore();
+  });
+  label(x, 'The Reef', W / 2, 62);
+  box(x, 60, top, W - 120, H - top - 50, PANEL);
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+  x.fillStyle = BONE; x.font = `700 84px ${SIGN}`; x.fillText('Today at the reef', 112, top + 92);
+  x.fillStyle = SOFT; x.font = `500 42px ${SIGN}`; x.fillText(date, 112, top + 142);
+  let y = top + 170; x.fillStyle = BONE; x.font = `400 ${size}px ${TYPE}`;
+  for (const l of items) { for (const t of l) { y += step; x.fillText(t, 112, y); } y += gap; }
+  if (wanted) {
+    box(x, 92, y + 12, W - 184, 142, CITRUS); x.fillStyle = PANEL;
+    fit(x, wanted[0], W - 260, 58, 700, SIGN); x.fillText(wanted[0], 124, y + 74);
+    fit(x, wanted[1], W - 260, 42, 500, SIGN); x.fillText(wanted[1], 124, y + 126);
+  }
+  fit(x, note, W - 230, 40, 500, SIGN); x.fillStyle = SOFT; x.fillText(note, 112, H - 92);
+  return c;
+}
+
 export const toFile = (c, name) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(new File([b], `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reef'}.png`, { type: 'image/png' })) : no(new Error('No picture'))), 'image/png'));
 export const canShare = (file) => { try { return !!navigator.canShare?.({ files: [file] }); } catch { return false; } };
 export function save(file) { const url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); }

@@ -3,7 +3,7 @@
 import { BALANCE as B } from './balance.mjs';
 import { say, namesList } from './log.mjs';
 import { note } from './guide.mjs';
-import { HOUR, clamp, roll, between, pick, watched } from './util.mjs';
+import { HOUR, DAY, clamp, roll, between, pick, watched } from './util.mjs';
 import { DECOR, PLANTS, randomGenes, bodyOf, dietOf, article } from '../public/js/shared/parts.js';
 
 export const EVERYONE = 'all'; // owner of things nobody in particular is to blame for
@@ -96,11 +96,17 @@ function hatch(s, e, t) {
   return c;
 }
 
+/** Turns needed, for the people who are actually around. */
+function needFor(s, t) {
+  const recent = Object.values(s.players).filter((p) => t - p.activeAt < B.eventActiveDays * DAY).length;
+  return Math.round(clamp(B.eventNeedBase + B.eventNeedPerPlayer * recent, 2, B.eventNeedMax));
+}
+
 export function startEvent(s, kind, t) {
-  const recent = Object.values(s.players).filter((p) => t - p.activeAt < 7 * 24 * HOUR).length;
-  const e = { id: newId(s, 'e'), kind, at: t, endsAt: t + EVENTS[kind].hours() * HOUR, need: Math.round(clamp(B.eventNeedBase + B.eventNeedPerPlayer * recent, 2, B.eventNeedMax)), done: 0, helpers: {} };
+  const e = { id: newId(s, 'e'), kind, at: t, endsAt: t + EVENTS[kind].hours() * HOUR, need: needFor(s, t), done: 0, helpers: {} };
   EVENTS[kind].setup?.(s, e);
   s.event = e; s.lastEventKind = kind;
+  for (const p of Object.values(s.players)) p.firsts.group ??= t;
   say(s, t, `${kind}Starts`);
 }
 
@@ -108,6 +114,8 @@ export function startEvent(s, kind, t) {
 export function happenings(s, t, tools) {
   const e = s.event;
   if (e) {
+    // Never up, and never all the way: the last turn is always somebody's.
+    if (e.done < e.need) e.need = Math.max(e.done + 1, Math.min(e.need, needFor(s, t)));
     EVENTS[e.kind].hour?.(s, e, t);
     if (t >= e.endsAt) { s.event = null; s.lastEventAt = t; EVENTS[e.kind].end(s, e, t, tools); }
     return;

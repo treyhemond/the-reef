@@ -7,7 +7,8 @@ import { SHELL_ART, PRIZE_ART, visitorThumb } from './finds-art.js';
 import { createSound } from './sound.js';
 import { suggestName, suggestPlaque } from './words.js';
 import { PLACES, mix, paintView } from './places.js';
-import { portrait, group, toFile, canShare, save } from './postcard.js';
+import { weigh, headlines } from './shared/news.js';
+import { portrait, group, news, toFile, canShare, save } from './postcard.js';
 
 const $ = (id) => document.getElementById(id);
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -174,7 +175,6 @@ function welcome() {
 }
 
 // ---- Log ---------------------------------------------------------------
-const WEIGHT = { prize: 9, visitor: 8, bottle: 7, shell: 4, sighted: 3, betrayed: 11, revenge: 11, vow: 8, grief: 7, record: 8, friends: 6, grudge: 5, forgave: 4, spat: 3, grudgeOver: 5, eaten: 10, eatenFamily: 10, starved: 9, sick: 9, nerves: 9, oldAge: 9, lost: 9, glassBolt: 8, backfire: 8, missing: 7, returned: 7, release: 7, joined: 6, glass: 6, lunch: 6, rumour: 6, hat: 6, feedNobody: 5, floor: 5, feed: 4, decor: 4, decorSwap: 4, plant: 3, elder: 3, grown: 2, plantGone: 2, born: 9, bornOdd: 9, bornTwins: 9, breedFail: 7, breedOff: 6, introduced: 6, christened: 4, stormStarts: 7, stormHit: 9, stormHeld: 9, stormMissed: 7, blownAway: 9, washedUp: 5, bloomStarts: 7, bloomCleared: 8, bloomFaded: 6, eggStarts: 7, eggCold: 8, hatchSit: 10, hatchSing: 10, hatchShake: 10, stormHelp: 3, bloomHelp: 3, helpSit: 4, helpSing: 4, helpShake: 4 };
 const clockText = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(' AM', 'a').replace(' PM', 'p');
 function dayText(t) { const d = new Date(t).toDateString(); return d === new Date(now()).toDateString() ? 'Today' : d === new Date(now() - 864e5).toDateString() ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }); }
 function logList(entries) {
@@ -192,14 +192,15 @@ function whileGone() {
   const n = (...k) => gone.filter((e) => k.includes(e.kind)).length;
   const deaths = n('eaten', 'eatenFamily', 'betrayed', 'revenge', 'starved', 'sick', 'nerves', 'oldAge', 'lost');
   const facts = [[n('release'), 'arrival', 'arrivals'], [n('born', 'bornOdd', 'bornTwins', 'hatchSit', 'hatchSing', 'hatchShake'), 'birth', 'births'], [deaths, 'funeral', 'funerals'], [n('missing', 'glassBolt'), 'disappearance', 'disappearances'], [n('glass', 'lunch', 'rumour', 'hat', 'backfire', 'glassBolt'), 'unkind act', 'unkind acts']].filter(([x]) => x);
-  const top = [...gone].sort((a, b) => (WEIGHT[b.kind] ?? 1) - (WEIGHT[a.kind] ?? 1) || b.seq - a.seq).slice(0, 7).sort((a, b) => a.seq - b.seq);
+  const top = [...gone].sort((a, b) => weigh(b) - weigh(a) || b.seq - a.seq).slice(0, 7).sort((a, b) => a.seq - b.seq);
   const rest = gone.filter((e) => !top.includes(e)), more = h('div');
   const hrs = Math.round(awayMs / 36e5), away = hrs < 1 ? 'Less than an hour' : hrs < 36 ? plural(hrs, 'hour') : plural(Math.round(hrs / 24), 'day');
   open('While you were gone', {
     close: () => lights(true),
     body: [h('p', { class: 'small' }, `${away}. ${facts.length ? `${facts.map(([x, a, b]) => `${x} ${x === 1 ? a : b}`).join(', ')}.` : 'Nothing died. Suspicious.'}`),
       h('ul', { class: 'log big' }, top.map((e, i) => { const art = whoArt(e), li = h('li', { class: art ? '' : 'wide' }, art, h('span', {}, e.text)); li.style.animationDelay = `${0.1 + i * 0.07}s`; return li; })),
-      rest.length > 0 && h('button', { class: 'link', type: 'button', onclick: (e) => { e.target.remove(); more.append(...logList(rest)); } }, `And ${plural(rest.length, 'lesser event')}`), more],
+      rest.length > 0 && h('button', { class: 'link', type: 'button', onclick: (e) => { e.target.remove(); more.append(...logList(rest)); } }, `And ${plural(rest.length, 'lesser event')}`), more,
+      newsButton(() => (newborn() ? nameBaby(newborn()) : greet()))],
     foot: h('button', { class: 'go', type: 'button', 'data-focus': true, onclick: () => (newborn() ? nameBaby(newborn()) : (sheet.close(), greet())) }, newborn() ? 'Meet your baby' : deaths ? 'View the survivors' : 'Dive in'),
   });
 }
@@ -213,7 +214,7 @@ function book(tab = 'here') {
   const note = (text) => h('p', { class: 'type' }, text), show = (title, ...body) => open(title, { body: [seg, ...body] });
   if (tab === 'guide') return show('Field guide', ...fieldGuide());
   if (tab === 'records') return show('Records', recordBook());
-  if (tab === 'log') return show('Log', h('p', { class: 'small' }, `${plural(reef.quiet, 'day')} since the last incident.`), ...(reef.log.length ? logList(reef.log) : [note('Nothing yet. Enjoy it.')]));
+  if (tab === 'log') return show('Log', h('p', { class: 'small' }, `${plural(reef.quiet, 'day')} since the last incident.`), newsButton(), ...(reef.log.length ? logList(reef.log) : [note('Nothing yet. Enjoy it.')]));
   if (tab === 'former') return show(`${plural(reef.graves.length, 'former resident')}`, reef.graves.length ? h('ul', { class: 'people' }, reef.graves.map((g) => item(mini(g, 72, true), g.name, `${g.cause}. ${ageText(g.bornAt, g.diedAt)}.`, () => epitaph(g)))) : note('No deaths yet. Give it time.'));
   const here = [...reef.creatures].sort((a, b) => RANK[conditionOf(a).mood] - RANK[conditionOf(b).mood]);
   return show(plural(here.length, 'resident'), here.length ? h('ul', { class: 'people' }, here.map((c) => item(mini(c, 72), c.name, `${mine(c) ? 'Yours' : playerName(c.owner)}. ${conditionOf(c).text}`, () => card(c.id)))) : note('Nobody lives here. It’s very clean.'),
@@ -257,6 +258,8 @@ function giantSheet() {
   const v = reef.visitor; if (!v) return; const x = giantOf(v.kind), others = v.seen.filter((id) => id !== reef.me.id).map(playerName);
   entry(x.label, visitorThumb(x.id, 230), x.fact, [['Leaving', `in about ${spell(v.endsAt - now())}`], ['Seen by', ['you', ...others].join(', ')]]);
 }
+/** For anyone who hasn't dug yet. The first one is always a find. */
+function pointAtSand() { if (sheet.open || placing || document.hidden || !reef?.me || !reef.me.shells.length || Object.keys(reef.me.shellsHad).length) return; scene.showShell(); toast('Something’s sticking out of the sand. Tap it.', false, true); }
 async function digUp(id) { const r = await doFree('dig', { id }); if (r) toast(`${r.message}${reef.me.shells.length ? ` ${reef.me.shells.length} more out there today.` : ' That’s all of today’s.'}`, false, true); }
 
 // ---- Bottles -----------------------------------------------------------
@@ -278,16 +281,34 @@ function writeBottle() {
 // ---- Postcards ---------------------------------------------------------
 async function postcard(title, making, back) {
   try {
-    const picture = await making, file = await toFile(picture, `the-reef-${title}`), shares = canShare(file) && matchMedia('(pointer: coarse)').matches;
+    const picture = await making, row = h('div', { class: 'row' }, h('button', { class: 'go', type: 'button', disabled: true }, 'Developing…'));
     picture.setAttribute('role', 'img'); picture.setAttribute('aria-label', `Postcard of ${title}`);
+    open('Postcard', { cls: 'postcard', close: back, body: [picture, h('p', { class: 'small' }, 'Just a picture. The invite link isn’t in it.')], foot: row });
+    // Drawing it is instant. Turning it into a file can take seconds on a slow machine.
+    const file = await toFile(picture, `the-reef-${title}`), shares = canShare(file) && matchMedia('(pointer: coarse)').matches;
     const send = async () => { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') { save(file); toast('Saved as a picture instead.'); } } };
-    open('Postcard', { cls: 'postcard', close: back, body: [picture, h('p', { class: 'small' }, 'Just a picture. The invite link isn’t in it.')], foot: h('div', { class: 'row' }, shares && h('button', { class: 'go', type: 'button', onclick: send }, 'Send it'), h('button', { class: shares ? 'plain' : 'go', type: 'button', onclick: () => { save(file); toast('Saved. Do with it what you will.'); } }, 'Save picture')) });
+    row.replaceChildren(...[shares && h('button', { class: 'go', type: 'button', onclick: send }, 'Send it'), h('button', { class: shares ? 'plain' : 'go', type: 'button', onclick: () => { save(file); toast('Saved. Do with it what you will.'); } }, 'Save picture')].filter(Boolean));
   } catch { toast('The photographer has let us down. Try again.', true); }
 }
 function groupPhoto() {
   const here = reef.creatures.filter((c) => c.status === 'alive'), away = reef.creatures.length - here.length;
   const when = new Date(now()).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
   postcard('the group', group({ view: scene.view(), creatures: here, title: `${plural(here.length, 'resident')}, ${when}`, note: `${away ? `${away} missing. ` : ''}${reef.totals.eaten ? `${plural(reef.totals.eaten, 'former resident')} present inside others.` : 'Nobody has been eaten yet.'}` }));
+}
+/** The day so far, for people who aren't looking. Where a group event gets its group. */
+const newsButton = (back) => h('button', { class: 'link', type: 'button', onclick: () => newsCard(back) }, 'Send today’s news to the group chat');
+function newsCard(back) {
+  const top = headlines(reef.log, now()), e = reef.event, k = e && EVENT[e.kind], full = e && e.done >= e.need;
+  const find = (id) => { const g = reef.graves.find((x) => x.id === id); return g ? { ...g, dead: true } : reef.creatures.find((x) => x.id === id); };
+  const cast = [...new Set([...top].sort((a, b) => weigh(b) - weigh(a)).map((x) => x.who?.[0]).filter(Boolean))].map(find).filter(Boolean);
+  for (const c of reef.creatures) if (cast.length < 3 && c.status === 'alive' && !cast.some((x) => x.id === c.id)) cast.push(c);
+  const living = reef.creatures.filter((c) => c.status === 'alive').length, away = reef.creatures.length - living;
+  postcard('today', news({
+    view: scene.view(), cast: cast.slice(0, 3), lines: top.length ? top.map((x) => x.text) : ['Nothing happened today. Everyone is being very careful about it.'],
+    date: new Date(now()).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+    wanted: e && [full ? `${k.title}: ready for it` : `${k.title}: help wanted`, `${e.done} of ${e.need} ${k.unit}, ${k.left(spell(e.endsAt - now()))}`],
+    note: `${plural(living, 'resident')}${away ? `, ${away} missing` : ''}. ${location.host}`,
+  }), back);
 }
 function bar(value, label) { const fill = h('i', { class: value < 40 ? 'low' : '' }); fill.style.width = `${value}%`; return h('div', { class: 'bar', role: 'meter', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(value) }, fill); }
 const meter = (label, value) => h('div', {}, label, bar(value, label));
@@ -411,7 +432,8 @@ function eventSheet() {
     e.kind === 'egg' && h('div', { class: 'pair' }, itemThumb((c) => drawEgg(c, e.done / e.need), 104)),
     h('p', { class: 'type' }, k.text), h('div', { class: 'steps', role: 'progressbar', 'aria-label': k.unit, 'aria-valuemin': '0', 'aria-valuemax': String(e.need), 'aria-valuenow': String(e.done) }, steps(e)),
     facts(['So far', `${e.done} of ${e.need} ${k.unit}`], [e.kind === 'storm' ? 'Landfall' : 'Time', k.left(spell(e.endsAt - now()))], ['Helpers', e.helpers.length ? e.helpers.map((x) => `${playerName(x.id)}${x.n > 1 ? ` ×${x.n}` : ''}`).join(', ') : 'Nobody yet. It’s been noted.']),
-    h('p', { class: 'small' }, stop ?? 'Each turn uses one of your daily actions. Two turns a day at most.')] });
+    h('p', { class: 'small' }, stop ?? 'Each turn uses one of your daily actions. Two turns a day at most.'),
+    !full && newsButton()] });
 }
 $('event').addEventListener('click', eventSheet);
 
@@ -466,7 +488,7 @@ function maker() {
   function paintNaming() {
     const count = h('span', { class: 'count' }), go = h('button', { class: 'go', type: 'button', onclick: async () => {
       const r = await doAct('release', draft, go);
-      if (r) { store.set('reef.draft', null); sheet.close(); scene.release(r.creature); toast(r.message); }
+      if (r) { store.set('reef.draft', null); sheet.close(); scene.release(r.creature); toast(r.message); if (!Object.keys(reef.me.shellsHad).length) setTimeout(pointAtSand, 6000); }
     } }, 'Release it');
     const sync = () => { count.textContent = `${[...plaque.value].length} of ${LIMITS.plaque}`; go.disabled = !name.value.trim(); };
     const name = h('input', { type: 'text', maxLength: LIMITS.creatureName, value: draft.name, autocomplete: 'off', oninput: () => { draft.name = name.value; save(); sync(); } });
