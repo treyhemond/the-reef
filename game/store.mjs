@@ -21,24 +21,35 @@ export function blobBackend(store) {
       const res = await store.setJSON(KEY, state, tag ? { onlyIfMatch: tag } : { onlyIfNew: true });
       return res.modified;
     },
-    async backup(state, slot) { await store.setJSON(`backup-${slot}`, state); },
+    // Permanent copies (see snapshots.mjs). An existing one is left as it is.
+    async keep(key, value) { await store.setJSON(key, value, { onlyIfNew: true }); },
+    async get(key) { return store.get(key, { type: 'json', consistency: 'strong' }); },
+    async list(prefix) { return (await store.list({ prefix })).blobs.map((b) => b.key).sort(); },
   };
 }
 
 /**
  * change(state) returns { result, dirty }. It may run several times, always on fresh state,
  * so it must have no side effects outside `state`. Throwing leaves the reef untouched.
+ * It may also return
+ *   keep: name   first store the reef as it was before this change. No copy, no change.
  */
 export async function transact(backend, create, change) {
   for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
     const current = await backend.read();
     const state = current ? current.state : create();
-    const before = current && backend.backup ? JSON.stringify(state) : null;
-    const { result, dirty, backupSlot } = change(state);
+    const before = current ? JSON.stringify(state) : null;
+    const { result, dirty, keep } = change(state);
     if (!dirty && current) return { state, result, attempts: attempt + 1 };
+    if (before && keep) {
+      // Anyone racing us read the same save, so whoever stores this stores the same thing.
+      try { await backend.keep(`snap/${keep}`, JSON.parse(before)); } catch (err) {
+        console.error('snapshot failed', keep, err);
+        throw new GameError('no-snapshot', 'Couldn’t save a copy first, so nothing was changed. Try again.', 503);
+      }
+    }
     state.rev++;
     if (await backend.write(state, current?.tag)) {
-      if (before && backupSlot != null) await backend.backup(JSON.parse(before), backupSlot).catch(() => {});
       return { state, result, attempts: attempt + 1 };
     }
     await sleep(15 + Math.random() * 45 * Math.min(8, attempt + 1));

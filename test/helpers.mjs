@@ -6,14 +6,16 @@ export function fakeBackend() {
   let text = null, version = 0;
   const lag = () => new Promise((r) => setTimeout(r, Math.random() * 4));
   const b = {
-    writes: 0, refused: 0, backups: {},
+    writes: 0, refused: 0, kept: {},
     async read() { await lag(); const snap = text && { state: JSON.parse(text), tag: `"${version}"` }; await lag(); return snap; },
     async write(state, tag) {
       const next = JSON.stringify(state); await lag();
       if (tag ? tag !== `"${version}"` || !text : text) { b.refused++; return false; }
       text = next; version++; b.writes++; return true;
     },
-    async backup(state, slot) { b.backups[slot] = state; },
+    async keep(key, value) { await lag(); if (b.full) throw new Error('storage is down'); b.kept[key] ??= structuredClone(value); },
+    async get(key) { return structuredClone(b.kept[key] ?? null); },
+    async list(prefix) { return Object.keys(b.kept).filter((k) => k.startsWith(prefix)).sort(); },
     peek: () => JSON.parse(text),
     edit(fn) { const s = JSON.parse(text); fn(s); text = JSON.stringify(s); version++; },
   };

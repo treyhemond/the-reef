@@ -1,10 +1,11 @@
 import { randomBytes, scryptSync, createHmac, timingSafeEqual, createHash } from 'node:crypto';
 import { BALANCE as B } from './balance.mjs';
-import { advance, freshReef, upgrade } from './sim.mjs';
+import { VERSION, advance, freshReef, upgrade } from './sim.mjs';
 import { EVENTS, startEvent } from './events.mjs';
 import { act, christen, addPlayer, nameKey, viewFor, visit, FREE } from './rules.mjs';
 import { sight, arrive } from './guide.mjs';
 import { transact } from './store.mjs';
+import { snapName, tidy, resume, checkSave, summary } from './snapshots.mjs';
 import { GameError, HOUR, dayKey } from './util.mjs';
 import { LIMITS, cleanText } from '../public/js/shared/parts.js';
 import { VISITORS } from '../public/js/shared/finds.js';
@@ -33,17 +34,21 @@ export function createApi({ backend, env, realNow = Date.now }) {
     return p;
   }
 
-  const run = (change) => transact(backend, create, (s) => {
-    upgrade(s);
+  // `what` is the player action behind this change, for the permanent history. Never put a PIN in it.
+  const run = (change, what) => transact(backend, create, (s) => {
     const now = clockOf(s);
-    const day = dayKey(s.simAt);
+    const newDay = dayKey(s.simAt) !== dayKey(s.simAt + Math.floor((now - s.simAt) / HOUR) * HOUR);
+    // The last save of each day is kept for good, and so is the last one in an older format.
+    const keep = s.v !== VERSION ? snapName(s, `before-v${VERSION}`) : newDay ? snapName(s, 'daily') : null;
+    upgrade(s);
+    if (keep) tidy(s);
     const moved = advance(s, now);
     const { result, dirty } = change(s, now);
-    // Yesterday's reef is kept for a week, in seven rotating slots.
-    const backupSlot = dayKey(s.simAt) !== day ? new Date(`${day}T12:00:00Z`).getUTCDay() : null;
-    return { result, dirty: dirty || moved, backupSlot };
+    if (what && dirty) (s.actions ??= []).push({ at: now, by: result.id, ...what, outcome: result.outcome });
+    return { result, dirty: dirty || moved, keep };
   });
 
+  const asked = (route, { actId, type = route, ...input }) => ({ type, input });
   const view = (s, p, now) => viewFor(s, p, now, { preview: !env.live });
 
   const routes = {
@@ -107,18 +112,18 @@ export function createApi({ backend, env, realNow = Date.now }) {
         const outcome = act(s, p, now, body);
         if (!outcome.repeat) p.seen = s.seq;
         return { dirty: !outcome.repeat, result: { outcome, id: p.id, now } };
-      });
+      }, asked('act', body));
       return { outcome: result.outcome, reef: view(state, state.players[result.id], result.now) };
     },
 
     async 'POST name'(req, body) {
-      const { result, state } = await run((s, now) => { const p = whoIs(s, req); const outcome = christen(s, p, now, body); p.seen = s.seq; return { dirty: true, result: { outcome, id: p.id, now } }; });
+      const { result, state } = await run((s, now) => { const p = whoIs(s, req); const outcome = christen(s, p, now, body); p.seen = s.seq; return { dirty: !outcome.repeat, result: { outcome, id: p.id, now } }; }, asked('name', body));
       return { outcome: result.outcome, reef: view(state, state.players[result.id], result.now) };
     },
 
     async 'POST free'(req, body) {
       if (!Object.hasOwn(FREE, body.type)) throw new GameError('bad-request', 'That isn’t a thing you can do here.');
-      const { result, state } = await run((s, now) => { const p = whoIs(s, req); const outcome = FREE[body.type](s, p, now, body); p.activeAt = now; p.seen = s.seq; return { dirty: !outcome.repeat, result: { outcome, id: p.id, now } }; });
+      const { result, state } = await run((s, now) => { const p = whoIs(s, req); const outcome = FREE[body.type](s, p, now, body); p.activeAt = now; p.seen = s.seq; return { dirty: !outcome.repeat, result: { outcome, id: p.id, now } }; }, asked('free', body));
       return { outcome: result.outcome, reef: view(state, state.players[result.id], result.now) };
     },
 
@@ -139,28 +144,53 @@ export function createApi({ backend, env, realNow = Date.now }) {
       if (body.wipe === true) {
         await transact(backend, create, (s) => {
           whoIs(s, req);
-          const rev = s.rev;
+          const rev = s.rev, keep = snapName(s, 'before-wipe');
           for (const k of Object.keys(s)) delete s[k];
           Object.assign(s, create(), { rev });
-          return { dirty: true };
+          return { dirty: true, keep };
         });
         return { wiped: true };
       }
       if (!(hours > 0 && hours <= 24 * 30)) throw new GameError('bad-request', 'Skip between 1 hour and 30 days.');
-      await run((s) => { whoIs(s, req); s.clock += hours * HOUR; advance(s, clockOf(s)); return { dirty: true }; });
+      await run((s) => { whoIs(s, req); s.clock += hours * HOUR; return { dirty: true }; });
+      await run(() => ({})); // time passes the way it does for any visit, daily copy included
       return { skipped: hours };
     },
 
     // Owner's tools, used by `npm run admin`.
     async 'POST admin'(req, body) {
       if (!env.adminKey || !same(req.headers.get('x-reef-admin'), env.adminKey)) throw new GameError('not-found', 'No such place.', 404);
+      // These read or replace the save itself, untouched by upgrades or passing time.
+      if (body.do === 'export') return { result: (await backend.read())?.state ?? null };
+      if (body.do === 'snapshots') return { result: (await backend.list('snap/')).map((k) => k.slice(5)) };
+      if (body.do === 'read') return { result: await backend.get(`snap/${body.name}`) };
+      if (body.do === 'snapshot') {
+        const s = (await backend.read())?.state;
+        if (!s) throw new GameError('unknown', 'There is no reef to save yet.', 404);
+        const name = snapName(s, 'by-hand');
+        await backend.keep(`snap/${name}`, s);
+        return { result: `Saved ${name}` };
+      }
+      if (body.do === 'restore') {
+        const saved = body.state ?? (await backend.get(`snap/${body.name}`));
+        if (!saved) throw new GameError('unknown', 'No snapshot by that name.', 404);
+        const now = realNow();
+        checkSave(saved, now);
+        if (body.yes !== true) return { result: { now: summary((await backend.read())?.state), wouldBecome: summary(saved) } };
+        const { result } = await transact(backend, create, (s) => {
+          const rev = s.rev, name = snapName(s, 'before-restore');
+          for (const k of Object.keys(s)) delete s[k];
+          Object.assign(s, resume(upgrade(structuredClone(saved)), now), { rev });
+          return { dirty: true, result: rev ? name : null, keep: name };
+        });
+        return { result: result ? `Restored. What it replaced is saved as ${result}` : 'Restored. There was no reef there before.' };
+      }
       const { result } = await run((s) => {
         const player = () => {
           const p = Object.values(s.players).find((o) => o.key === nameKey(cleanText(body.name, LIMITS.playerName)));
           if (!p) throw new GameError('unknown', 'No player by that name.', 404);
           return p;
         };
-        if (body.do === 'export') return { result: s };
         if (body.do === 'players') return { result: Object.values(s.players).map((p) => ({ name: p.name, joinedAt: new Date(p.joinedAt).toISOString(), lastActive: new Date(p.activeAt).toISOString(), creatures: s.creatures.filter((c) => c.owner === p.id).map((c) => `${c.id} ${c.name}`) })) };
         if (body.do === 'reset-pin') { const p = player(); p.pin = null; p.epoch++; p.fails = 0; p.lockUntil = 0; p.locks = 0; return { dirty: true, result: `${p.name} can now sign in with any new PIN. Tell them to do it soon.` }; }
         if (body.do === 'bottles') return { result: s.bottles.map((b) => `${b.id} ${s.players[b.by]?.name}: ${b.text}`) };
@@ -195,7 +225,8 @@ export function createApi({ backend, env, realNow = Date.now }) {
       let body = {};
       if (req.method === 'POST') {
         const raw = await req.text();
-        if (raw.length > 4096) throw new GameError('too-big', 'That’s too much text for a fish.', 413);
+        const owner = route === 'POST admin' && env.adminKey && same(req.headers.get('x-reef-admin'), env.adminKey); // may send a whole reef back
+        if (raw.length > (owner ? 5e6 : 4096)) throw new GameError('too-big', 'That’s too much text for a fish.', 413);
         try { body = raw ? JSON.parse(raw) : {}; } catch { throw new GameError('bad-request', 'That request was malformed.'); }
         if (!body || typeof body !== 'object') throw new GameError('bad-request', 'That request was malformed.');
       }

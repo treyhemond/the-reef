@@ -195,7 +195,7 @@ export function christen(s, player, now, input) {
   if (!c) throw new GameError('gone', 'It isn’t here anymore. Names were the least of it.', 409);
   const name = cleanText(input.name, LIMITS.creatureName);
   if (!name) throw new GameError('no-name', 'It needs a name. Otherwise what will the obituary say?');
-  if (!c.unnamed) { if (c.name === name) return { message: `${name} it is.` }; throw new GameError('named', 'It already has a name. It has just learned it.', 409); }
+  if (!c.unnamed) { if (c.name === name) return { repeat: true, message: `${name} it is.` }; throw new GameError('named', 'It already has a name. It has just learned it.', 409); }
   const old = c.name;
   c.name = name; c.plaque = cleanText(input.plaque, LIMITS.plaque); delete c.unnamed;
   for (const page of Object.values(s.guide)) if (page.id === c.id) page.name = name;
@@ -216,7 +216,7 @@ export function visit(s, player, now) {
   if (newVisit) { player.goneFrom = player.seen; player.awayMs = away; }
   const changed = newVisit || player.seen !== s.seq;
   if (changed) { player.seen = s.seq; player.activeAt = now; }
-  const gone = s.log.filter((e) => e.seq > player.goneFrom && e.actor !== player.id);
+  const gone = s.log.slice(-B.logKeep).filter((e) => e.seq > player.goneFrom && e.actor !== player.id);
   return { changed, gone, awayMs: player.awayMs ?? 0, visitId: player.goneFrom };
 }
 
@@ -250,7 +250,7 @@ export function viewFor(s, player, now, { preview = false } = {}) {
     })),
     plants: s.plants.map(({ id, kind, owner, x, z, at }) => ({ id, kind, owner, x, z, at })),
     decor: s.decor.map(({ id, kind, owner, x, z, at }) => ({ id, kind, owner, x, z, at })),
-    graves: s.graves,
+    graves: s.graves.slice(0, B.graveKeep),
     guide: guideView(s), bottles: s.bottles.map(({ id, by, at, text, x }) => ({ id, by, at, text, x })),
     visitor: s.visitor && { id: s.visitor.id, kind: s.visitor.kind, endsAt: s.visitor.endsAt, seen: s.visitor.seen },
     records: Object.entries(s.records).map(([key, h]) => { const c = byId(s, h.id); return { key, id: h.id, value: h.value, text: c ? fullName(s, c) : h.text, genes: h.genes, here: !!c }; }),

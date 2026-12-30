@@ -110,5 +110,5 @@ test('admin can reset a PIN, and yesterday’s reef is backed up', async () => {
   assert.equal((await a.reef()).code, 'signed-out');
   const b = await w.join('Ann', '9999', 'back');
   w.clock.now += DAY; await b.reef();
-  assert.equal(Object.keys(w.backend.backups).length, 1);
+  assert.equal((await w.backend.list('snap/')).length, 1);
 });

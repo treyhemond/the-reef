@@ -15,7 +15,7 @@ import { randomGenes, SPECIES, PLANTS, DECOR } from '../public/js/shared/parts.j
 
 const [name = 'reef', ...extras] = process.argv.slice(2);
 let state = null, v = 0;
-const backend = { async read() { return state && { state: structuredClone(state), tag: String(v) }; }, async write(s) { state = structuredClone(s); v++; return true; } };
+const backend = { async read() { return state && { state: structuredClone(state), tag: String(v) }; }, async write(s) { state = structuredClone(s); v++; return true; }, async keep() {} };
 const handle = createApi({ backend, env: { key: 'dev', secret: 'dev', live: false, scope: 'dev' } });
 const call = async (path, body, token = '') => (await handle(new Request(`http://x/api/${path}`, { method: 'POST', headers: { 'x-reef-key': 'dev', 'x-reef-token': token }, body: JSON.stringify(body) }))).json();
 const names = ['Gerald', 'Brenda', 'Moist Carl', 'Regional Manager', 'Soup', 'Dr. Gills', 'Tax Season', 'Janet', 'Lump'];

@@ -4,6 +4,7 @@ import { advance, freshReef } from '../game/sim.mjs';
 import { addPlayer, act, christen, FREE } from '../game/rules.mjs';
 import { notInTheMood } from '../game/breeding.mjs';
 import { LINES } from '../game/lines.mjs';
+import { tidy } from '../game/snapshots.mjs';
 import { DAY } from '../game/util.mjs';
 import { randomGenes } from '../public/js/shared/parts.js';
 import { shellsFor, sight } from '../game/guide.mjs';
@@ -27,6 +28,7 @@ test('every kind of log line turns up and fills in completely over a long, busy 
     for (const a of tries.filter((x) => x.type !== 'help' || d % 60 < 40)) try { act(s, p, now, { actId: `t-${n++}-aaaaaa`, ...a }); } catch (e) { if (!e.code) throw e; }
     const baby = s.creatures.find((c) => c.unnamed && c.owner === p.id); if (baby && rnd() < 0.5) christen(s, p, now, { id: baby.id, name: 'Proper ' + n });
     for (const e of s.log) { assert.doesNotMatch(e.text, /\{\w+\}|undefined|null|NaN|\[object/); seen.add(e.kind); }
+    tidy(s); // as each day's snapshot does
   }
   const never = Object.keys(LINES).filter((k) => !seen.has(k) && !['empty', 'feedNobody', 'nerves', 'starved', 'floor', 'sick', 'stormMissed', 'betrayed', 'bornTwins'].includes(k));
   assert.deepEqual(never, []);

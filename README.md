@@ -21,6 +21,7 @@ The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONT
 | Postcards and group photos (drawn on the phone, nothing uploaded) | `public/js/postcard.js` |
 | What players may do, daily limits | `game/rules.mjs` |
 | Conflict-safe saving | `game/store.mjs` |
+| Permanent copies, history, restoring | `game/snapshots.mjs` |
 | Requests, PINs, invite key | `game/api.mjs` |
 | Animals (diet, colorings, facts), plants, decor lists | `public/js/shared/parts.js` |
 | Drawings | `public/js/art.js` (creatures, items), `public/js/scene.js` (tank and gestures) |
@@ -37,8 +38,9 @@ The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONT
 - `npm test` checks everything in `test/` (rules, days passing, the log, players, races, new features) in about 5 seconds
 - `npm run balance` simulates months of play and prints what the numbers do
 - `npm run hammer -- <preview url>` races real requests at a preview, inside its own `hammer` test tank (refuses the live site)
-- `npm run admin -- <site url> players | reset-pin "Sam" | remove-creature <id> | bottles | remove-bottle <id> | export`
-- `npm run draft` publishes a preview. `npm run go-live` publishes for real.
+- `npm run admin -- <site url> players | reset-pin "Sam" | remove-creature <id> | bottles | remove-bottle <id>`
+- `npm run admin -- <site url> save | snapshot | snapshots | restore <name or file>`: see "Copies of the reef"
+- `npm run draft` publishes a preview. `npm run go-live` publishes for real. Both save that site's reef first.
 
 ## How it holds together
 - The whole reef is one saved document. A save only succeeds if nobody else saved since it was read;
@@ -49,11 +51,25 @@ The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONT
   a time machine and can be emptied. The live site has neither.
 - Adding `?lab=anything` before the `#` in a preview link opens a separate test tank, so tests never touch
   the preview reef. The live site ignores it.
-- Yesterday's reef is kept in seven rotating `backup-0`..`backup-6` entries in the same store.
 - Netlify pauses **every** site on the account if a free limit is passed. An open tab checks in every
   4 minutes and stops after 10 idle minutes, and each connection is limited to 60 requests a minute.
 - `.env` holds the invite key, signing secret and admin key (also set on Netlify). Keep it private.
   Changing `REEF_SECRET` signs everyone out and breaks every PIN.
+
+## Copies of the reef
+Nothing here is ever overwritten or deleted by the game.
+- **Every action** is noted in the reef's `actions`: who, what they asked for, and how it went. Each daily copy takes that
+  day's actions with it, and only then does the reef start a new list and let go of log lines past 400 and graves past 40.
+- **Whole reefs** are kept as `snap/...`: the last save of each day, and one right before any conversion to a new save
+  format, any restore and any wipe. If the copy can't be stored, the change doesn't happen.
+- **Before publishing**, `draft` and `go-live` copy that site's reef and snapshots into `backups/` and check that the new code
+  opens it with nobody missing. If not, nothing is published. If the site is too broken to answer, set `REEF_SKIP_SAVE=1`.
+- **Restoring:** `npm run admin -- <site url> restore <name>` (from `snapshots`) or `restore backups/<file>.json` shows what
+  would change; add `yes` to do it. The reef carries on as if paused: nobody ages or starves for the time in between.
+  Players who joined after the copy was made aren't in it, and have to join again.
+- **Changing the save format:** raise `VERSION` and convert the old shape in `upgrade` (`game/sim.mjs`). Without a new
+  `VERSION`, no copy is made at conversion. Older code refuses to open a newer save.
+- Snapshots hold scrambled PINs, so they never go in git.
 
 ## Touching the tank
 Tap ripples, drag looks around (or stirs the water, when the whole tank already fits), press and hold calls them over, holding a resident pets it, two

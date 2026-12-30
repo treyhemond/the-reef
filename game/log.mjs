@@ -1,5 +1,4 @@
 import { LINES } from './lines.mjs';
-import { BALANCE as B } from './balance.mjs';
 import { bodyOf, article } from '../public/js/shared/parts.js';
 import { roll } from './util.mjs';
 
@@ -28,5 +27,4 @@ export function say(state, t, kind, { c, d, player, x, actor, who } = {}) {
     ...(actor ? { actor } : {}),
     ...(who || c || d ? { who: who ?? [c?.id, d?.id].filter(Boolean) } : {}),
   });
-  if (state.log.length > B.logKeep) state.log.splice(0, state.log.length - B.logKeep);
 }

@@ -66,7 +66,7 @@ export function cork(s, player, day, now, input) {
     return { message: 'Fished out. Nobody saw. Somebody may have seen.' };
   }
   const actId = String(input.actId ?? ''), done = 'It’s in the water. Somebody will find it, or a turtle will.';
-  if (actId && s.bottles.some((b) => b.by === player.id && b.actId === actId)) return { message: done };
+  if (actId && s.bottles.some((b) => b.by === player.id && b.actId === actId)) return { repeat: true, message: done };
   const text = cleanText(input.text, BOTTLE_MAX);
   if (!text) throw new GameError('empty', 'An empty bottle is just litter.');
   if (day.bottle >= B.bottlesPerDay) throw new GameError('bottle-limit', 'One bottle a day. It’s a message, not a cruise.');

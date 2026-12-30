@@ -4,7 +4,7 @@
 import { BALANCE as B } from './balance.mjs';
 import { DEATH_CAUSES } from './lines.mjs';
 import { say, fullName, ownerName } from './log.mjs';
-import { HOUR, DAY, clamp, roll, between, pick, spanText } from './util.mjs';
+import { HOUR, DAY, GameError, clamp, roll, between, pick, spanText } from './util.mjs';
 import { happenings } from './events.mjs';
 import { nests } from './breeding.mjs';
 import { bonds, mourn } from './bonds.mjs';
@@ -31,6 +31,8 @@ export function freshReef(now, seed) {
 /** Bring a reef saved by an older version up to date, keeping everyone in it. */
 export function upgrade(s) {
   if (s.v === VERSION) return s;
+  // Older code can't know what newer code added. Better closed than quietly mangled.
+  if (s.v > VERSION) throw new GameError('newer-save', 'This reef was saved by a newer version of the game.', 503);
   s.nests ??= []; s.event ??= null; s.lastEventAt ??= s.simAt; s.lastEventKind ??= null;
   delete s.effects;
   s.records ??= {};
@@ -63,7 +65,6 @@ export function bury(s, c, t, cause, extra = {}) {
     plaque: c.plaque, bornAt: c.bornAt, diedAt: t, size: +c.size.toFixed(2), meals: c.meals,
     cause: DEATH_CAUSES[cause].replace('{d}', () => (extra.by ? fullName(s, extra.by) : '')),
   });
-  s.graves.length = Math.min(s.graves.length, B.graveKeep);
   mourn(s, c, t, extra.by);
 }
 
