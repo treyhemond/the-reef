@@ -90,4 +90,4 @@ converted the first time they open (`upgrade` in `game/sim.mjs`): each made-up c
 Add an entry to `EVENTS` in `game/events.mjs`, its log lines in `game/lines.mjs`, and its wording in `EVENT` in
 `public/js/main.js`.
 
-Fonts: Barlow Condensed and Courier Prime, SIL Open Font License (`public/fonts/LICENSE.txt`).
+Code: MIT License (`LICENSE`). Fonts: Barlow Condensed and Courier Prime, SIL Open Font License (`public/fonts/LICENSE.txt`).
