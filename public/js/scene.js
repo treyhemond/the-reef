@@ -4,6 +4,8 @@ import { INK, boxOf, sprite, wave, PLANT_ART, DECOR_ART, drawTombstone, drawSton
 import { VISITOR_ART, visitorSprite, visitorBox, PRIZE_ART, SHELL_ART, drawBottle } from './finds-art.js';
 import { bodyOf, conditionOf, dietOf } from './shared/parts.js';
 import { VISITORS } from './shared/finds.js';
+import { CHAPTERS, STAGES } from './shared/story.js';
+import { LANDMARK_ART, CALF, CALF_SIZE } from './landmarks.js';
 import { lightAt, hourAt } from './light.js';
 import { PLACES, placeOf, paletteFor, hash, mix, clear } from './places.js';
 
@@ -31,6 +33,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
   let Z = 1, ox = 0, oy = 0, unzoom = false; // pinch zoom, and how far into the zoomed picture we are looking
   let feedTo = null, lure = null, held = null; // where fingers are, and what they're up to
   const sparks = [], rings = [], inks = [];
+  let calf = null; // the orphan, once there is one. Not a resident: it needs nothing and nothing eats it
   let giant = null, shells = [], bottles = [], treat = null; // a passing giant, what's in the sand, what's afloat, and the thing just dug up
 
   // ---- Painting the parts that never move -------------------------------
@@ -178,7 +181,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     visTop = H - vh / k;
     fitCanvas();
     if (!keepSprites) for (const s of swimmers.values()) s.img = null;
-    if (giant) giant.img = null;
+    if (giant) giant.img = null; if (calf) calf.img = null;
     repaint(); cam = clamp(cam, 0, maxCam()); steady(); redraw();
   }
   function repaint() {
@@ -236,12 +239,18 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     const put = (it) => { items.set(it.id, it); if (!first && !reduced && was?.me && !before.has(it.id)) { it.born = clock; for (let i = 0; i < 9; i++) dust.push({ x: it.x * W + (i - 4) * 13, y: groundY(it.z) + 6, vx: (i - 4) * 26, vy: -30 - hash(it.id + i) * 60, r: 5 + hash(i + it.id) * 7, t: 0 }); } };
     for (const p of next.plants) put({ ...p, art: PLANT_ART[p.kind], sway: true });
     for (const d of next.decor) put({ ...d, art: DECOR_ART[d.kind] ?? PRIZE_ART[d.kind] ?? drawStone });
+    for (const { id, at } of CHAPTERS) { // what the chapters have built so far. A spot used twice is the same thing, further along
+      const stage = next.story?.landmarks[id] ?? 0, spots = new Map();
+      for (let i = 0; i < stage; i++) for (const [x, z] of at[i]) spots.set(x, { id: `lm${id}${i}-${x}`, landmark: id, kind: `lm${id}${i}`, x, z, big: 1.35, sway: id === 'seagrass', art: (c) => LANDMARK_ART[id](c, i + 1), lit: id === 'marker' && i + 1 >= STAGES });
+      for (const it of spots.values()) put(it);
+    }
+    const raised = next.story?.landmarks.calf; if (raised == null) calf = null; else if (calf?.stage !== raised) calf = { stage: raised, img: null, from: calf?.from ?? clock - 20 };
     const e = next.event, old = was?.event;
     if (e?.kind === 'egg') { const done = e.done / e.need; put({ id: 'egg', egg: true, kind: `egg${e.done}`, x: e.x, z: 0.62, done, art: (c) => drawEgg(c, done) }); if (old?.id === e.id && e.done > old.done) { eggShake = 1.4; puff(e.x * W, groundY(0.62) - 60, 10); } }
     for (const g of next.graves.slice(0, 5)) if (next.now - g.diedAt < 6 * 864e5) put({ id: 'rip' + g.id, grave: g, kind: 'rip', x: 0.1 + hash(g.id + 'rip') * 0.8, z: 0.04, art: drawTombstone });
     // Storm: one more thing roped down for each turn somebody took
     tied = e?.kind === 'storm' ? e.done / e.need : 0;
-    const loose = [...items.values()].filter((i) => !i.egg && !i.grave).sort((a, b) => hash(a.id + 'tie') - hash(b.id + 'tie')), had = old?.kind === 'storm' ? Math.ceil(loose.length * old.done / old.need) : 0;
+    const loose = [...items.values()].filter((i) => !i.egg && !i.grave && !i.landmark).sort((a, b) => hash(a.id + 'tie') - hash(b.id + 'tie')), had = old?.kind === 'storm' ? Math.ceil(loose.length * old.done / old.need) : 0;
     loose.slice(0, Math.ceil(loose.length * Math.min(1, tied))).forEach((it, i) => { it.rope = i >= had && !reduced ? clock : -9; });
     if (old?.kind === 'bloom' && (e?.id !== old.id || e.done > old.done)) { if (!reduced) wipe = { from: slime ?? paintSlime(old.done / old.need), t: 0 }; slime = null; }
     // What's here that isn't a resident
@@ -424,9 +433,10 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     return img;
   };
   function drawItem(it) {
-    const size = itemSize(it.z), x = it.x * W, y = groundY(it.z) + 8, w = itemBox.w * size, h = itemBox.h * size;
+    const size = itemSize(it.z) * (it.big ?? 1), x = it.x * W, y = groundY(it.z) + 8, w = itemBox.w * size, h = itemBox.h * size;
     if (!onScreen(x, w / 2)) return;
     const img = pictureOf(it, size), smooth = dprCap > 1;
+    if (it.lit) shine(x - 24 * size, y - 70 * size, 130 * size, L.glow * (reduced || clock % 4 < 2.6 ? 0.75 : 0.12)); // on, mostly
     if (it.kind === 'lighthouse' || it.egg) shine(x, y - (it.egg ? 50 : 122) * size, (it.egg ? 115 : 80) * size, L.glow * (0.5 + (reduced ? 0 : 0.08 * Math.sin(clock * 1.3 + x))));
     it.push = (it.push ?? 0) * 0.955;
     ctx.save(); ctx.translate(x, y);
@@ -458,6 +468,16 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     ctx.save(); ctx.globalAlpha = 0.9; ctx.translate(x, y); ctx.rotate(Math.cos(clock * 0.21) * 0.03 * face); ctx.scale(face, 1);
     wave(ctx, giant.img, w, h, { phase: clock * 1.1, amp: reduced ? 0 : giant.long * (giant.kind === 'manta' || giant.kind === 'leatherback' ? 0.012 : 0.03), slices: 9 });
     ctx.restore();
+  }
+  /** Potters about near the back, and comes up for air. */
+  function calfAt() {
+    const run = W * 0.6, t = ((reduced ? 9 : clock - calf.from) * 15) % (run * 2), out = t < run;
+    return [W * 0.2 + (out ? t : run * 2 - t), 490 - calf.stage * 12 + Math.sin(clock * 0.17) * 80, out ? 1 : -1];
+  }
+  function drawCalf() {
+    if (!calf) return; const [x, y, face] = calfAt(), size = CALF_SIZE[calf.stage], { w, h } = boxOf(CALF); if (!onScreen(x, w * size / 2)) return;
+    calf.img ??= sprite(CALF, Math.min(3, k * fine * size * 1.1), { trim: true });
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.cos(clock * 0.17) * 0.12 * face); ctx.scale(face, 1); wave(ctx, calf.img, w * size, h * size, { phase: clock * 1.9, amp: reduced ? 0 : 7 * size }); ctx.restore();
   }
   const shellAt = (q) => [q.x * W, groundY(q.z) + 4];
   function drawShells() {
@@ -574,6 +594,7 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     lens(s); ctx.translate(-cam, -visTop); drawNet(); drawGrass();
     for (let i = 0; i < 26; i++) { const [a, b, c] = motes[i], t = reduced ? 0 : clock, x = (a * W + Math.sin(t * 0.13 + i) * 40), y = visTop + 120 + b * 560 + Math.sin(t * 0.21 + i * 2) * 26; if (onScreen(x, 20)) shine(x, y, 9 + c * 10, L.glow * (0.2 + 0.16 * Math.sin(t * 0.8 + i * 1.7)), cool); } // plankton, idling
     const back = [...items.values()].sort((a, b) => a.z - b.z);
+    drawCalf();
     const all = [...swimmers.values()];
     for (const it of back) if (it.z < 0.55) drawItem(it);
     for (const c of all) if (c.move === 'crawl' && c.z < 0.5 && c.id !== focusId) drawSwimmer(c);
@@ -718,7 +739,8 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (best) return { creature: best.id };
     for (const q of shells) { const [a, b] = shellAt(q); if (Math.abs(a - x) < Math.max(34, 24 / k) && y > b - 40 && y < b + 26) return { shell: q.id }; }
     for (const b of bottles) { const [a, c] = bottleAt(b); if (Math.abs(a - x) < 58 && Math.abs(c - y) < Math.max(30, 24 / k)) return { bottle: b.id }; }
-    for (const it of [...items.values()].sort((a, b) => b.z - a.z)) { const s = itemSize(it.z); if (Math.abs(it.x * W - x) < 52 * s && y < groundY(it.z) + 14 && y > groundY(it.z) - (it.grave ? 66 : 130) * s) return it.egg ? { event: true } : it.grave ? { grave: it.grave } : { item: it }; }
+    for (const it of [...items.values()].sort((a, b) => b.z - a.z)) { const s = itemSize(it.z) * (it.big ?? 1); if (Math.abs(it.x * W - x) < 52 * s && y < groundY(it.z) + 14 && y > groundY(it.z) - (it.grave ? 66 : 130) * s) return it.egg ? { event: true } : it.grave ? { grave: it.grave } : it.landmark ? { landmark: it.landmark } : { item: it }; }
+    if (calf) { const [a, b] = calfAt(), r = Math.max(30 / k, 70 * CALF_SIZE[calf.stage]); if (Math.hypot(a - x, b - y) < r) return { landmark: 'calf' }; }
     if (giant) { const [a, b] = whereabouts(); if (Math.abs(a - x) < giant.long * 0.45 && Math.abs(b - y) < giant.long * 0.17) return { visitor: giant.kind }; }
     return {};
   }

@@ -16,7 +16,7 @@ export function tidy(s) {
 }
 
 // What already happened keeps its dates. Everything else in a reef is still running.
-const HISTORY = new Set(['born', 'log', 'graves', 'guide', 'shells', 'sightings', 'records', 'players', 'genes']);
+const HISTORY = new Set(['born', 'log', 'graves', 'guide', 'shells', 'sightings', 'records', 'players', 'genes', 'chapters']);
 function shift(o, by) {
   for (const [k, v] of Object.entries(o)) {
     if (HISTORY.has(k)) continue;
@@ -30,6 +30,7 @@ export function resume(s, now) {
   const by = now - s.simAt;
   shift(s, by);
   for (const p of Object.values(s.players)) p.activeAt += by; // never joinedAt: sign-ins depend on it
+  for (const p of Object.values(s.players)) { if (p.ask) shift(p.ask, by); if (p.askedAt) p.askedAt += by; }
   s.simAt = now; s.clock = 0;
   return s;
 }

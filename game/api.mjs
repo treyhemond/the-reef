@@ -3,6 +3,9 @@ import { BALANCE as B } from './balance.mjs';
 import { VERSION, advance, freshReef, upgrade } from './sim.mjs';
 import { EVENTS, startEvent } from './events.mjs';
 import { act, christen, addPlayer, nameKey, viewFor, visit, FREE } from './rules.mjs';
+import { pose, DILEMMAS } from './dilemmas.mjs';
+import { startChapter, contribute } from './chapters.mjs';
+import { CHAPTERS } from '../public/js/shared/story.js';
 import { sight, arrive } from './guide.mjs';
 import { transact } from './store.mjs';
 import { snapName, tidy, resume, checkSave, summary } from './snapshots.mjs';
@@ -139,6 +142,16 @@ export function createApi({ backend, env, realNow = Date.now }) {
         if (!VISITORS.some((v) => v.id === body.visitor)) throw new GameError('bad-request', 'No such animal.');
         await run((s, now) => { whoIs(s, req); arrive(s, body.visitor, now); return { dirty: true }; });
         return { started: body.visitor };
+      }
+      if (body.ask) {
+        const { result } = await run((s, now) => { const p = whoIs(s, req); p.ask = null; const ok = pose(s, p, now, Object.hasOwn(DILEMMAS, body.ask) ? body.ask : undefined); return { dirty: ok, result: ok }; });
+        if (!result) throw new GameError('nobody', 'None of yours has anything to say yet. They need to be half a day old, and awake.');
+        return { started: 'ask' };
+      }
+      if (body.chapter) {
+        if (body.chapter !== 'more' && !CHAPTERS.some((c) => c.id === body.chapter)) throw new GameError('bad-request', 'No such chapter.');
+        await run((s, now) => { const p = whoIs(s, req); if (body.chapter !== 'more') startChapter(s, now, body.chapter); else if (s.chapter) for (let i = Math.ceil(s.chapter.goal / 3); i > 0; i -= 2) contribute(s, p, now, 'answer'); return { dirty: true }; });
+        return { started: body.chapter };
       }
       const hours = Number(body.skipHours);
       if (body.wipe === true) {

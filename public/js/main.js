@@ -7,6 +7,8 @@ import { SHELL_ART, PRIZE_ART, visitorThumb } from './finds-art.js';
 import { createSound } from './sound.js';
 import { suggestName, suggestPlaque } from './words.js';
 import { PLACES, mix, paintView } from './places.js';
+import { CHAPTERS, STAGES, chapterOf, traitOf } from './shared/story.js';
+import { LANDMARK_ART, CALF } from './landmarks.js';
 import { weigh, headlines } from './shared/news.js';
 import { portrait, group, news, toFile, canShare, save } from './postcard.js';
 
@@ -78,7 +80,11 @@ sheet.addEventListener('close', () => $('glass').append(toastBox));
 
 // ---- State from the server --------------------------------------------
 const INCIDENTS = new Set(['eaten', 'eatenFamily', 'betrayed', 'revenge', 'starved', 'sick', 'nerves', 'oldAge', 'missing', 'lost', 'glassBolt', 'stormHit', 'blownAway']);
+/** If that helped the chapter along more than usual, say so. */
+function thanks(o) { const ch = reef.story.chapter; if (o?.story > 1 && ch && o.message) o.message += ` ${chapterOf(ch.kind).short}: ${ch.done} of ${ch.goal}.`; return o; }
 function apply(next) {
+  const was = reef?.story?.chapter, ch = next.story.chapter;
+  if (was && ch && was.at === ch.at && ch.stage > was.stage) setTimeout(() => { if (!sheet.open && !placing) chapterSheet(); }, 3200); // give them a moment to see it land
   reef = next; skew = next.now - Date.now(); lastSync = Date.now();
   const last = Math.max(next.openedAt, next.graves[0]?.diedAt ?? 0, ...next.log.filter((e) => INCIDENTS.has(e.kind)).map((e) => e.t));
   const read = readBottles(); for (const b of next.bottles) b.read = b.by === next.me.id || read.includes(b.id);
@@ -110,7 +116,7 @@ async function doFree(type, extra, button) {
 async function doAct(type, extra, button) {
   if (busy) return null;
   busy = true; if (button) button.disabled = true;
-  try { const r = await api.act(type, extra); apply(r.reef); return r.outcome; } catch (err) { trouble(err); return null; } finally { busy = false; if (button) button.disabled = false; }
+  try { const r = await api.act(type, extra); apply(r.reef); return thanks(r.outcome); } catch (err) { trouble(err); return null; } finally { busy = false; if (button) button.disabled = false; }
 }
 const outOfActions = () => { if (reef.me.actionsLeft) return false; toast(`You’re done for today. More at midnight Eastern, in ${untilReset()}.${reef.me.shells.length ? ` There’s still something in the sand, though.` : ''}`); return true; };
 function untilReset() { const m = Math.max(1, Math.round((reef.me.resetAt - now()) / 60000)); return m < 60 ? plural(m, 'minute') : `${plural(Math.floor(m / 60), 'hour')}${m % 60 ? ` ${m % 60} min` : ''}`; }
@@ -162,6 +168,10 @@ async function enter(isNew = false) {
 }
 /** One line on the way in, if there's something you'd kick yourself for missing. */
 function greet() {
+  const { ask } = reef.me, { chapter: ch, past } = reef.story, last = past.at(-1), seen = (k, v) => { const same = store.get(k) === String(v); store.set(k, String(v)); return same; };
+  if (ask && !seen('reef.ask', ask.id)) return askSheet();
+  if (last && !seen('reef.recap', last.at) && last.by[reef.me.id]) return recap(last);
+  if (ch && !seen('reef.chapter', ch.at)) return chapterSheet();
   const v = reef.visitor, letter = reef.bottles.find((b) => !b.read);
   if (v && store.get('reef.giant') !== v.id) { store.set('reef.giant', v.id); toast(`A ${giantOf(v.kind).noun} is passing through. Look behind everyone.`); } else if (letter) toast(`There’s a bottle from ${playerName(letter.by)} at the surface.`);
 }
@@ -209,9 +219,10 @@ function whileGone() {
 const RANK = { missing: 0, dire: 1, poor: 2, hungry: 3, ok: 4, good: 5 };
 /** Everything there is to read, behind one button. */
 function book(tab = 'here') {
-  const seg = h('div', { class: 'seg' }, [['here', 'Here'], ['guide', 'Guide'], ['log', 'Log'], ['former', 'Former'], ['records', 'Records']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === tab), onclick: () => book(k) }, t)));
+  const seg = h('div', { class: 'seg six' }, [['here', 'Here'], ['story', 'Story'], ['guide', 'Guide'], ['log', 'Log'], ['former', 'Former'], ['records', 'Records']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === tab), onclick: () => book(k) }, t)));
   const item = (art, name, sub, onclick) => h('li', {}, h('button', { type: 'button', onclick }, art, h('span', {}, h('b', {}, name), sub)));
   const note = (text) => h('p', { class: 'type' }, text), show = (title, ...body) => open(title, { body: [seg, ...body] });
+  if (tab === 'story') return show('Story', ...storySoFar());
   if (tab === 'guide') return show('Field guide', ...fieldGuide());
   if (tab === 'records') return show('Records', recordBook());
   if (tab === 'log') return show('Log', h('p', { class: 'small' }, `${plural(reef.quiet, 'day')} since the last incident.`), newsButton(), ...(reef.log.length ? logList(reef.log) : [note('Nothing yet. Enjoy it.')]));
@@ -298,7 +309,7 @@ function groupPhoto() {
 /** The day so far, for people who aren't looking. Where a group event gets its group. */
 const newsButton = (back) => h('button', { class: 'link', type: 'button', onclick: () => newsCard(back) }, 'Send today’s news to the group chat');
 function newsCard(back) {
-  const top = headlines(reef.log, now()), e = reef.event, k = e && EVENT[e.kind], full = e && e.done >= e.need;
+  const top = headlines(reef.log, now()), e = reef.event, k = e && EVENT[e.kind], full = e && e.done >= e.need, ch = reef.story.chapter;
   const find = (id) => { const g = reef.graves.find((x) => x.id === id); return g ? { ...g, dead: true } : reef.creatures.find((x) => x.id === id); };
   const cast = [...new Set([...top].sort((a, b) => weigh(b) - weigh(a)).map((x) => x.who?.[0]).filter(Boolean))].map(find).filter(Boolean);
   for (const c of reef.creatures) if (cast.length < 3 && c.status === 'alive' && !cast.some((x) => x.id === c.id)) cast.push(c);
@@ -306,7 +317,7 @@ function newsCard(back) {
   postcard('today', news({
     view: scene.view(), cast: cast.slice(0, 3), lines: top.length ? top.map((x) => x.text) : ['Nothing happened today. Everyone is being very careful about it.'],
     date: new Date(now()).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
-    wanted: e && [full ? `${k.title}: ready for it` : `${k.title}: help wanted`, `${e.done} of ${e.need} ${k.unit}, ${k.left(spell(e.endsAt - now()))}`],
+    wanted: !e && ch && !ch.doneAt ? [`${chapterOf(ch.kind).title}: help wanted`, `${ch.done} of ${ch.goal} done, ${spell(ch.endsAt - now())} left`] : e && [full ? `${k.title}: ready for it` : `${k.title}: help wanted`, `${e.done} of ${e.need} ${k.unit}, ${k.left(spell(e.endsAt - now()))}`],
     note: `${plural(living, 'resident')}${away ? `, ${away} missing` : ''}. ${location.host}`,
   }), back);
 }
@@ -331,6 +342,9 @@ function card(id) {
     head: [plaqueHead(c.name, `${by}${c.owner === 'all' ? '' : mine(c) ? 'you' : playerName(c.owner)}`), reef.creatures.length > 1 && h('div', { class: 'stroll' }, h('button', { class: 'prev', type: 'button', 'aria-label': 'Previous resident', onclick: () => next(-1) }), h('button', { class: 'next', type: 'button', 'aria-label': 'Next resident', onclick: () => next(1) }))],
     body: [c.plaque && h('blockquote', {}, c.plaque),
       h('p', { class: `state ${mood}` }, text),
+      reef.me.ask?.c === c.id && h('button', { class: 'go', type: 'button', onclick: askSheet }, `${c.name} needs a word`),
+      traitOf(c.trait) && h('p', { class: 'small' }, h('b', {}, `${traitOf(c.trait).label}. `), traitOf(c.trait).blurb),
+      c.deeds.length > 0 && h('p', { class: 'small' }, `${c.deeds.join('. ')}.`),
       c.status === 'alive' && h('div', { class: 'meters' }, meter('Fed', 100 - c.hunger), meter('Health', c.health), meter('Calm', 100 - c.stress)),
       deeds(mine(c) && c.unnamed && ['Name it properly', () => nameBaby(c)],
         mine(c) && !c.noBreed && reef.me.breedsLeft > 0 && reef.me.actionsLeft > 0 && ['Set up a date', () => breed(c.id)],
@@ -341,12 +355,12 @@ function card(id) {
   if (c.status === 'alive') scene.focus(id, cover());
 }
 function epitaph(g) {
-  open(g.name, { cls: 'plaque', head: plaqueHead(g.name, `Former ${g.noun}, brought by ${g.owner === reef.me.id ? 'you' : g.maker}`), body: [h('div', { class: 'shrine' }, h('span', { class: 'grave' }, thumb(g.genes, 170))), g.plaque && h('blockquote', {}, g.plaque), facts(['Cause', g.cause], ['Reached', ageText(g.bornAt, g.diedAt)], g.meals.length && ['Had eaten', g.meals.join(', ')]),
+  open(g.name, { cls: 'plaque', head: plaqueHead(g.name, `Former ${g.noun}, brought by ${g.owner === reef.me.id ? 'you' : g.maker}`), body: [h('div', { class: 'shrine' }, h('span', { class: 'grave' }, thumb(g.genes, 170))), g.plaque && h('blockquote', {}, g.plaque), facts(['Cause', g.cause], traitOf(g.trait) && ['Nature', traitOf(g.trait).label], g.deeds?.length && ['Known for', `${g.deeds.join('. ')}.`], ['Reached', ageText(g.bornAt, g.diedAt)], g.meals.length && ['Had eaten', g.meals.join(', ')]),
     deeds(['Postcard', () => postcard(g.name, portrait({ view: scene.view(), genes: g.genes, name: g.name, by: `Former ${g.noun}, brought by ${g.maker}`, plaque: g.plaque, note: `${g.cause}. ${ageText(g.bornAt, g.diedAt)}.`, dead: true }))])] });
 }
 function onTap(hit) {
   if (!reef?.me) return;
-  if (hit.creature) card(hit.creature); else if (hit.shell) digUp(hit.shell); else if (hit.bottle) bottle(hit.bottle); else if (hit.visitor) giantSheet(); else if (hit.event) eventSheet(); else if (hit.grave) epitaph(hit.grave);
+  if (hit.creature) card(hit.creature); else if (hit.shell) digUp(hit.shell); else if (hit.bottle) bottle(hit.bottle); else if (hit.visitor) giantSheet(); else if (hit.event) eventSheet(); else if (hit.landmark) landmark(hit.landmark); else if (hit.grave) epitaph(hit.grave);
   else if (hit.item) { const kind = [...PLANTS, ...DECOR, ...PRIZES, ...EXTRA_DECOR].find((k) => k.id === hit.item.kind); toast(`${kind.label}${hit.item.owner === 'all' ? '' : `, from ${hit.item.owner === reef.me.id ? 'you' : playerName(hit.item.owner)}`}. ${kind.blurb}`, false, true); }
 }
 
@@ -415,7 +429,11 @@ const EVENT = {
 // One box per turn needed, so "how much is left" is something you can see.
 const steps = (e) => Array.from({ length: e.need }, (_, i) => h('i', { class: i < e.done ? 'on' : '' }));
 function paintBanner() {
-  const e = reef?.event, b = $('event'); b.hidden = !e || !reef.me; if (b.hidden) return;
+  const e = reef?.event, b = $('event'), ask = reef?.me?.ask, ch = reef?.story?.chapter, on = ask && (!e || store.get('reef.ask') !== ask.id) ? 'ask' : e ? 'event' : ch && !ch.doneAt ? 'story' : null;
+  b.hidden = !on || !reef.me; if (b.hidden) return; b.dataset.on = on;
+  const set = (title, side, ...marks) => { b.children[0].textContent = title; b.children[1].textContent = side; b.children[2].replaceChildren(...marks); };
+  if (on === 'ask') { b.dataset.kind = 'ask'; const name = reef.creatures.find((c) => c.id === ask.c)?.name; set(`${name} needs a word`, ''); b.setAttribute('aria-label', `${name} needs a word with you. Open.`); return; }
+  if (on === 'story') { const it = chapterOf(ch.kind); b.dataset.kind = 'story'; set(it.short, `${Math.floor(ch.done / ch.goal * 100)}%`, ...stagesOf(ch.stage)); b.setAttribute('aria-label', `${it.title}. ${ch.done} of ${ch.goal}. Open.`); return; }
   const k = EVENT[e.kind], left = k.left(spell(e.endsAt - now())); b.dataset.kind = e.kind; b.children[0].textContent = k.title; b.children[1].textContent = left; b.children[2].replaceChildren(...steps(e));
   b.setAttribute('aria-label', `${k.title}. ${e.done} of ${e.need} ${k.unit}. ${left}. Open to help.`);
 }
@@ -435,7 +453,60 @@ function eventSheet() {
     h('p', { class: 'small' }, stop ?? 'Each turn uses one of your daily actions. Two turns a day at most.'),
     !full && newsButton()] });
 }
-$('event').addEventListener('click', eventSheet);
+$('event').addEventListener('click', () => ({ ask: askSheet, story: chapterSheet })[$('event').dataset.on]?.() ?? ($('event').dataset.on === 'event' && eventSheet()));
+
+// ---- Dilemmas ----------------------------------------------------------
+function askSheet() {
+  const { ask } = reef.me; if (!ask) return toast('It’s been settled without you. Check the log.');
+  store.set('reef.ask', ask.id); paintBanner(); // seen: from here an event gets the space back, and the animal's own card still has it
+  const [c, d] = [ask.c, ask.d].map((id) => reef.creatures.find((x) => x.id === id));
+  open(ask.title, { cls: 'ask', body: [
+    h('div', { class: 'pair' }, [c, d].filter(Boolean).map((x) => thumb(x.genes, d ? 130 : 170, { hat: x.hat }))),
+    h('p', { class: 'type' }, ask.text),
+    h('div', { class: 'choices' }, ask.choices.map((o) => { const b = h('button', { class: 'plain', type: 'button', onclick: async () => {
+      const r = await doFree('answer', { id: ask.id, choice: o.id }, b); if (!r) return;
+      const now = reef.creatures.find((x) => x.id === r.creature); thanks(r);
+      open(ask.title, { cls: 'ask', body: [now && h('div', { class: 'pair' }, thumb(now.genes, 170, { hat: now.hat })), h('p', { class: 'type' }, r.message)], foot: h('button', { class: 'go', type: 'button', 'data-focus': true, onclick: () => { sheet.close(); if (now?.status === 'alive') scene.jolt(now.id); } }, 'So be it') });
+    } }, h('b', {}, o.label), h('small', {}, o.hint)); return b; })),
+    h('p', { class: 'small' }, `Free to answer. Leave it and ${c?.name ?? 'it'} decides alone, in ${spell(ask.endsAt - now())}.`)] });
+}
+
+// ---- Chapters ----------------------------------------------------------
+const stagesOf = (n) => Array.from({ length: STAGES }, (_, i) => h('i', { class: i < n ? 'on' : '' }));
+const landmarkArt = (id, px, stage = STAGES) => (id === 'calf' ? thumb(CALF, px) : itemThumb((c) => { c.scale(0.86, 0.86); LANDMARK_ART[id](c, stage); }, px));
+const helpers = (by) => Object.entries(by).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${id === reef.me.id ? 'you' : playerName(id)} ${n}`).join(', ');
+function chapterSheet() {
+  const ch = reef.story.chapter; if (!ch) return; const it = chapterOf(ch.kind), done = !!ch.doneAt;
+  open(it.title, { cls: 'chapter', body: [
+    h('div', { class: 'pair' }, landmarkArt(it.id, 150)),
+    h('p', { class: 'type' }, ch.stage ? it.stages[ch.stage - 1] : it.intro),
+    h('div', { class: 'gauge', role: 'progressbar', 'aria-label': it.title, 'aria-valuemin': '0', 'aria-valuemax': String(ch.goal), 'aria-valuenow': String(ch.done) }, Array.from({ length: STAGES }, (_, i) => { const fill = h('i'); fill.style.width = `${Math.max(0, Math.min(1, ch.done / ch.goal * STAGES - i)) * 100}%`; return h('span', {}, fill); })),
+    facts(['So far', `${ch.done} of ${ch.goal}`], !done && ['Time', `${spell(ch.endsAt - now())} left`], ['Helpers', Object.keys(ch.by).length ? helpers(ch.by) : 'Nobody yet. It’s waiting.'], [done ? 'Now' : 'If it’s finished', it.perk]),
+    h('p', { class: 'small' }, done ? `Finished early. The next chapter starts in ${spell(ch.endsAt - now())}.` : `Anything anyone does counts. ${it.how} Settling a dilemma counts double.`),
+    !done && newsButton()] });
+}
+const reached = (p) => (p.stage >= STAGES ? `Finished ${onDate(p.doneAt)}` : p.stage ? `Got to stage ${p.stage} of ${STAGES}` : 'Never really got going');
+function recap(p, back) {
+  const it = chapterOf(p.kind), { released, born, eaten, dead } = p.stats, best = Object.entries(p.by).sort((a, b) => b[1] - a[1])[0];
+  const lines = [p.stage ? it.stages[p.stage - 1] : 'It was a nice idea.', `Meanwhile: ${plural(released, 'arrival')}, ${plural(born, 'birth')}, ${plural(dead, 'funeral')}${eaten ? `, ${eaten} of them inside a neighbor` : ''}.`, best && `Most helpful: ${playerName(best[0])}, with ${best[1]}. There is no prize. There is this sentence.`].filter(Boolean);
+  open(it.title, { cls: 'chapter', body: [h('div', { class: 'pair' }, landmarkArt(it.id, 150, Math.max(1, p.stage))), h('p', { class: 'by' }, `${reached(p)}.`), ...lines.map((t) => h('p', { class: 'type' }, t)), facts(['Everyone', helpers(p.by) || 'Nobody'], p.stage >= STAGES && ['For good', it.perk]),
+    h('button', { class: 'link', type: 'button', onclick: () => postcard('chapter', news({ view: scene.view(), title: it.title, date: reached(p), cast: it.id === 'calf' ? [{ genes: CALF }] : reef.creatures.filter((c) => c.status === 'alive').slice(0, 3), lines, note: location.host })) }, 'Send this to the group chat')],
+  foot: h('button', { class: back ? 'plain' : 'go', type: 'button', 'data-focus': true, onclick: back ?? (() => { sheet.close(); greet(); }) }, back ? 'Back' : 'What’s next') });
+}
+function storySoFar() {
+  const { chapter: ch, past, landmarks } = reef.story, row = (id, sub, go, dim) => h('li', {}, h('button', { type: 'button', onclick: go, disabled: !go }, h('span', { class: `mini${dim ? ' grave' : ' good'}` }, landmarkArt(id, 72)), h('span', {}, h('b', {}, chapterOf(id).title), sub)));
+  const over = [...past].reverse(), left = CHAPTERS.filter((c) => c.id !== ch?.kind && (landmarks[c.id] ?? 0) < STAGES).length;
+  return [
+    !ch && !past.length && h('p', { class: 'type' }, 'The first chapter starts once the reef has been open a day.'),
+    (ch || over.length > 0) && h('ul', { class: 'people' }, ch && row(ch.kind, ch.doneAt ? `Finished. Next one in ${spell(ch.endsAt - now())}.` : `Now. ${ch.done} of ${ch.goal}, ${spell(ch.endsAt - now())} left.`, chapterSheet), over.map((p) => row(p.kind, `${reached(p)}.`, () => recap(p, () => book('story')), !p.stage))),
+    left > 0 && h('p', { class: 'small' }, `${plural(left, 'more chapter')} to come. Each one leaves something in the tank for good.`),
+  ];
+}
+function landmark(id) {
+  const ch = reef.story.chapter, stage = reef.story.landmarks[id] ?? 0, it = chapterOf(id);
+  if (ch?.kind === id) return chapterSheet();
+  toast(`${it.title}. ${stage ? it.stages[stage - 1] : it.intro}`, false, true);
+}
 
 // ---- Choosing an animal ------------------------------------------------
 const EATS = [['grazer', 'Peaceful'], ['omnivore', 'Opportunists'], ['hunter', 'Hunters']];
@@ -529,7 +600,7 @@ function myPage() {
     h('p', { class: 'small' }, 'On another device, open the invite link and use your name and PIN.'),
     reef.preview && h('h3', { class: 'day' }, 'Test tank controls'),
     reef.preview && h('p', { class: 'small' }, 'This is a practice tank, separate from the real one.'),
-    reef.preview && h('div', { class: 'row' }, skip(24, 'Skip a day'), skip(72, '3 days'), skip(168, 'A week'), ...[['storm', 'Send a hurricane'], ['bloom', 'Grow algae'], ['egg', 'Leave an egg'], ...VISITORS.map((v) => [v.id, `Send a ${v.noun}`])].map(([k, t]) => h('button', { class: 'plain', type: 'button', onclick: async () => { try { await api.lab(giantOf(k) ? { visitor: k } : { event: k }); await enter(); sheet.close(); } catch (err) { trouble(err); } } }, t)), h('button', { class: 'plain', type: 'button', onclick: async (e) => { if (!sure) { sure = true; e.target.textContent = 'Really empty it?'; return; } try { await api.lab({ wipe: true }); store.set('reef.shown', null); setToken(null); reef = null; gate(); } catch (err) { trouble(err); } } }, 'Empty the tank'))] });
+    reef.preview && h('div', { class: 'row' }, skip(24, 'Skip a day'), skip(72, '3 days'), skip(168, 'A week'), ...[['storm', 'Send a hurricane'], ['bloom', 'Grow algae'], ['egg', 'Leave an egg'], ['ask', 'Ask me something'], ['more', 'Help the chapter a lot'], ...CHAPTERS.map((c) => [`ch-${c.id}`, `Chapter: ${c.short.replace('The ', '')}`]), ...VISITORS.map((v) => [v.id, `Send a ${v.noun}`])].map(([k, t]) => h('button', { class: 'plain', type: 'button', onclick: async () => { try { await api.lab(k === 'ask' ? { ask: 'any' } : k === 'more' ? { chapter: 'more' } : k.startsWith('ch-') ? { chapter: k.slice(3) } : giantOf(k) ? { visitor: k } : { event: k }); await enter(); sheet.close(); if (k === 'ask') askSheet(); else if (k === 'more' || k.startsWith('ch-')) chapterSheet(); } catch (err) { trouble(err); } } }, t)), h('button', { class: 'plain', type: 'button', onclick: async (e) => { if (!sure) { sure = true; e.target.textContent = 'Really empty it?'; return; } try { await api.lab({ wipe: true }); store.set('reef.shown', null); setToken(null); reef = null; gate(); } catch (err) { trouble(err); } } }, 'Empty the tank'))] });
 }
 
 // ---- Buttons -----------------------------------------------------------

@@ -1,16 +1,20 @@
 // Plays many fake months and prints what the balance numbers do. `npm run balance`
+// Half of it at a time, side by side: `npm run balance -- 60 1/2` and `npm run balance -- 60 2/2`
 import { advance, alive, freshReef } from '../game/sim.mjs';
-import { act, addPlayer, today } from '../game/rules.mjs';
+import { FREE, act, addPlayer, today } from '../game/rules.mjs';
+import { DILEMMAS } from '../game/dilemmas.mjs';
 import { notInTheMood } from '../game/breeding.mjs';
 import { HOUR, DAY, roll } from '../game/util.mjs';
 import { randomGenes, PLANTS, DECOR } from '../public/js/shared/parts.js';
 
 const RUNS = Number(process.argv[2] ?? 60);
+const [PART, PARTS] = (process.argv[3] ?? '1/1').split('/').map(Number); let turn = 0;
 const START = Date.UTC(2026, 0, 5, 14);
-let n = 0;
+let n = 0, asked = 0;
 
 function normal(s, p, now) {
   const go = (type, x = {}) => { try { return act(s, p, now, { actId: `sim-${n++}-xxxx`, type, x: roll(s), ...x }); } catch { return null; } };
+  if (p.ask) { const picks = Object.keys(DILEMMAS[p.ask.kind].choices); try { FREE.answer(s, p, now, { id: p.ask.id, choice: picks[Math.floor(roll(s) * picks.length)] }); asked++; } catch { /* it left */ } }
   const living = alive(s);
   if (s.event && s.event.done < s.event.need) { go('help', { choice: ['sit', 'sing', 'shake'][Math.floor(roll(s) * 3)] }); if (roll(s) < 0.5) go('help', { choice: 'sit' }); }
   if (roll(s) < 0.35) { const ready = living.filter((c) => !notInTheMood(s, c, now)); const a = ready.find((c) => c.owner === p.id), b = ready.find((c) => c !== a); if (a && b) go('breed', { a: a.id, b: b.id }); }
@@ -55,13 +59,16 @@ const f = (x) => x.toFixed(1);
 const lo = (a, q) => [...a].sort((x, y) => x - y)[Math.floor(a.length * q)];
 
 function report(label, opts, extra) {
-  const rs = Array.from({ length: RUNS }, () => play(opts));
+  if (turn++ % PARTS !== PART - 1) return;
+  asked = 0;
+  const rs = Array.from({ length: RUNS }, () => play(opts)), told = rs.map((r) => [...r.s.chapters, ...(r.s.chapter ? [r.s.chapter] : [])]);
   const at = (d) => rs.map((r) => r.pop[d]);
   console.log(`\n== ${label}`);
   console.log('  living on day 3/7/14/30:', [3, 7, 14, 29].filter((d) => d < opts.days).map((d) => `${f(avg(at(d)))} (low ${lo(at(d), 0.1)})`).join('  '));
   const causes = {}; rs.forEach((r) => Object.entries(r.kinds).forEach(([k, v]) => { causes[k] = (causes[k] ?? 0) + v / RUNS; }));
   console.log('  deaths per run:', Object.entries(causes).map(([k, v]) => `${k} ${f(v)}`).join(', ') || 'none');
   console.log(`  released ${f(avg(rs.map((r) => r.s.totals.released)))}, murk ${f(avg(rs.map((r) => r.murk)))}, log lines/day ${f(avg(rs.map((r) => r.logPerDay)))}, born ${f(avg(rs.map((r) => r.s.totals.born ?? 0)))}, events ${['storm', 'bloom', 'egg'].map((k) => `${k} ${f(avg(rs.map((r) => r.ev[k] ?? 0)))}`).join(' ')}, won ${f(avg(rs.map((r) => r.ev.won ?? 0)))}`);
+  console.log(`  dilemmas answered ${f(asked / RUNS)}, chapters begun ${f(avg(told.map((c) => c.length)))}, first one finished in ${Math.round(told.filter((c) => c[0]?.doneAt).length / RUNS * 100)}% (day ${f(avg(told.filter((c) => c[0]?.doneAt).map((c) => (c[0].doneAt - START) / DAY)))}), otherwise got to stage ${f(avg(told.filter((c) => c[0] && !c[0].doneAt).map((c) => c[0].stage)))} of 3`);
   extra?.(rs);
 }
 const gap = (rs) => {

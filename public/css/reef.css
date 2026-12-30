@@ -204,3 +204,15 @@ dialog.maker { max-height: 94dvh; height: 94dvh; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, *::backdrop { animation: none !important; transition: none !important; } }
 .postcard .body canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: 54dvh; margin: 0 auto; border-radius: 14px; }
 .postcard .foot .row { flex-wrap: nowrap; } .postcard .foot .row > * { flex: 1; min-height: 48px; }
+.seg.six { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.choices { display: grid; gap: 8px; }
+.choices .plain { display: grid; gap: 2px; text-align: left; padding: 12px 16px; min-height: 60px; line-height: 1.2; border-radius: 16px; }
+.choices small { font-size: 16px; font-weight: 500; color: var(--soft); }
+.gauge { display: flex; gap: 4px; }
+.gauge span { flex: 1; height: 12px; border-radius: 6px; background: #3a565c; overflow: hidden; }
+.gauge i { display: block; height: 100%; background: var(--citrus); }
+#event[data-kind="ask"] { background: var(--citrus); color: #0c1d23; }
+#event[data-kind="ask"] .steps { display: none; }
+@media (hover: hover) { #event[data-kind="ask"]:hover { background: #ffb06f; } }
+#event[data-kind="ask"] span { display: none; }
+.ask .pair { grid-auto-flow: column; justify-content: center; align-items: center; gap: 12px; }

@@ -3,6 +3,7 @@
 import { BALANCE as B } from './balance.mjs';
 import { say, namesList } from './log.mjs';
 import { note } from './guide.mjs';
+import { traitFor } from './traits.mjs';
 import { HOUR, DAY, clamp, roll, between, pick, watched } from './util.mjs';
 import { DECOR, PLANTS, randomGenes, bodyOf, dietOf, article } from '../public/js/shared/parts.js';
 
@@ -85,7 +86,7 @@ function hatch(s, e, t) {
   const genes = randomGenes(() => roll(s), { sit: 'grazer', sing: 'omnivore', shake: 'hunter' }[way]);
   const used = new Set(s.creatures.map((c) => c.name)), free = EGG_NAMES.filter((n) => !used.has(n));
   const c = {
-    id: newId(s, 'c'), owner: EVERYONE, name: pick(s, free.length ? free : EGG_NAMES), genes, parents: null,
+    id: newId(s, 'c'), owner: EVERYONE, name: pick(s, free.length ? free : EGG_NAMES), genes, trait: traitFor(s), parents: null,
     plaque: `Found as an egg. Raised by ${helperNames(s, e)}, ${{ sit: 'mostly by sitting on it', sing: 'with singing', shake: 'by shaking it' }[way]}. It turned out to be ${article(bodyOf(genes).noun)} ${bodyOf(genes).noun}.`.slice(0, 200),
     status: 'alive', bornAt: t, size: 0.62, hunger: B.startHunger, health: 100, stress: 0,
     metabolism: 1, lifespan: +between(s, B.lifespanDays).toFixed(2), meals: [],

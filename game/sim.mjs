@@ -8,13 +8,16 @@ import { HOUR, DAY, GameError, clamp, roll, between, pick, spanText } from './ut
 import { happenings } from './events.mjs';
 import { nests } from './breeding.mjs';
 import { firstWeek } from './firsts.mjs';
+import { story, finished } from './chapters.mjs';
+import { dilemmas, gift } from './dilemmas.mjs';
+import { by, is, traitFrom } from './traits.mjs';
 import { bonds, mourn } from './bonds.mjs';
 import { records } from './records.mjs';
 import { tides, backfill } from './guide.mjs';
 import { dietOf, bodyOf, modernGenes, MODERN_KIND, PLANTS, DECOR, EXTRA_DECOR } from '../public/js/shared/parts.js';
 import { PRIZES } from '../public/js/shared/finds.js';
 
-export const VERSION = 6; // 4: the reef moved to Florida. 5: the field guide. 6: a better first week
+export const VERSION = 7; // 4: the reef moved to Florida. 5: the field guide. 6: a better first week. 7: personalities and chapters
 
 export function freshReef(now, seed) {
   const state = {
@@ -24,6 +27,7 @@ export function freshReef(now, seed) {
     totals: { released: 0, eaten: 0, dead: 0, lost: 0 },
     nests: [], event: null, lastEventAt: now, lastEventKind: null, records: {},
     guide: {}, shells: {}, sightings: {}, bottles: [], visitor: null, lastVisitorAt: now, lastVisitorKind: null,
+    chapter: null, chapters: [], landmarks: {},
   };
   say(state, now, 'opened');
   return state;
@@ -44,6 +48,8 @@ export function upgrade(s) {
   s.shells ??= {}; s.sightings ??= {}; s.bottles ??= []; s.visitor ??= null; s.lastVisitorAt ??= s.simAt; s.lastVisitorKind ??= null;
   if (!s.guide) { s.guide = {}; backfill(s); }
   for (const p of Object.values(s.players)) p.firsts ??= s.lastEventKind && (s.event?.at ?? s.lastEventAt) > p.joinedAt ? { group: s.event?.at ?? s.lastEventAt } : {};
+  for (const c of s.creatures) c.trait ??= traitFrom(s, c);
+  s.chapter ??= null; s.chapters ??= []; s.landmarks ??= {};
   s.v = VERSION;
   return s;
 }
@@ -65,6 +71,7 @@ export function bury(s, c, t, cause, extra = {}) {
   s.graves.unshift({
     id: c.id, name: c.name, noun: bodyOf(c.genes).noun, owner: c.owner, maker: ownerName(s, c), genes: c.genes,
     plaque: c.plaque, bornAt: c.bornAt, diedAt: t, size: +c.size.toFixed(2), meals: c.meals,
+    trait: c.trait, deeds: c.deeds,
     cause: DEATH_CAUSES[cause].replace('{d}', () => (extra.by ? fullName(s, extra.by) : '')),
   });
   mourn(s, c, t, extra.by);
@@ -84,13 +91,13 @@ function tryToDie(s, c, t, cause, vars) {
 // ---- Systems: each runs once per simulated hour, in this order ----------
 
 function water(s) {
-  s.murk = clamp(s.murk + B.murkPerHour + s.plants.length * B.murkPerPlantPerHour, 0, B.murkMax);
+  s.murk = clamp(s.murk + B.murkPerHour + (finished(s, 'oysters') ? B.perks.murk : 0) + s.plants.length * B.murkPerPlantPerHour, 0, B.murkMax);
 }
 
 function hunger(s, t) {
   const living = alive(s);
-  for (const c of living) c.hunger = clamp(c.hunger + B.hungerPerHour * c.metabolism);
-  let food = B.planktonPerHour + s.plants.length * B.plantFoodPerHour;
+  for (const c of living) c.hunger = clamp(c.hunger + B.hungerPerHour * c.metabolism * by(c, 'hunger'));
+  let food = B.planktonPerHour + (finished(s, 'seagrass') ? B.perks.plankton : 0) + s.plants.length * B.plantFoodPerHour;
   const grazers = living
     .filter((c) => dietOf(c.genes) !== 'hunter' && c.hunger > B.grazeAbove)
     .sort((a, b) => b.hunger - a.hunger || (a.id < b.id ? -1 : 1));
@@ -104,7 +111,7 @@ function hunger(s, t) {
 
 function health(s, t) {
   for (const c of alive(s)) {
-    c.stress = clamp(c.stress - B.calmPerHour);
+    c.stress = clamp(c.stress - B.calmPerHour * by(c, 'calm') - (finished(s, 'calf') ? B.perks.calm : 0));
     if (c.hunger >= B.starvingAt) c.health -= B.starveDamage;
     if (s.murk >= B.murkHurtsAt) c.health -= B.murkDamage;
     if (c.stress >= B.stressHurtsAt && c.hunger > 70) c.health -= B.stressDamage;
@@ -120,7 +127,7 @@ function health(s, t) {
 function growth(s, t) {
   for (const c of alive(s)) {
     const before = c.size;
-    if (c.size < B.adultSize && c.hunger < 70) c.size = Math.min(B.adultSize, c.size + B.growPerHour);
+    if (c.size < B.adultSize && c.hunger < 70) c.size = Math.min(B.adultSize, c.size + B.growPerHour * by(c, 'growth'));
     if (before < B.adultSize && c.size >= B.adultSize) say(s, t, 'grown', { c });
     const left = c.bornAt + c.lifespan * DAY - t;
     if (!c.elder && left < c.lifespan * DAY * 0.25) { c.elder = true; say(s, t, 'elder', { c }); }
@@ -130,15 +137,16 @@ function growth(s, t) {
 
 function hunting(s, t) {
   if (t - s.lastHunt < B.huntCooldownHours * HOUR) return;
-  const shelter = 1 - Math.min(B.shelterMax, s.decor.length * B.shelterPerDecor);
+  const shelter = 1 - Math.min(B.shelterMax, s.decor.length * B.shelterPerDecor + (finished(s, 'coral') ? B.perks.shelter : 0));
   for (const c of alive(s)) {
     const diet = dietOf(c.genes);
     const above = diet === 'hunter' ? B.huntAboveHunger : diet === 'omnivore' ? B.omnivoreHuntsAbove : 101;
-    if (c.hunger < above || inGrace(c, t)) continue;
+    const slow = is(c, 'gentle') ? B.traits.gentle.bite : 0;
+    if (c.hunger < above + slow || inGrace(c, t)) continue;
     if (roll(s) > B.huntChance * (c.hunger / 100) * shelter) continue;
     const living = alive(s);
     if (living.length <= B.survivorsFloor) return;
-    const menu = living.filter((d) => d !== c && !inGrace(d, t) && d.size < c.size * B.preySizeRatio && (d.id !== c.friend || c.hunger >= B.betrayAbove));
+    const menu = living.filter((d) => d !== c && !inGrace(d, t) && d.size < c.size * B.preySizeRatio && (d.id !== c.friend || c.hunger >= B.betrayAbove) && (!is(d, 'brave') || roll(s) < B.traits.brave.prey));
     if (!menu.length) continue;
     const enemy = menu.find((o) => o.id === c.grudge?.id);
     const d = enemy && roll(s) < B.grudgeFirst ? enemy : pick(s, menu);
@@ -161,7 +169,7 @@ export function goMissing(s, c, t) {
   c.status = 'missing';
   c.missingSince = t;
   c.backAt = t + between(s, B.missingHours) * HOUR;
-  c.returns = roll(s) < B.returnChance;
+  c.returns = roll(s) < (is(c, 'escape') ? B.escapeReturns : B.returnChance) + (finished(s, 'marker') ? B.perks.returns : 0);
 }
 
 export const canGoMissing = (s) =>
@@ -178,12 +186,13 @@ function wandering(s, t) {
         c.longestAway = Math.max(c.longestAway ?? 0, t - c.missingSince);
         say(s, t, 'returned', { c, x: spanText(t - c.missingSince) });
         delete c.backAt; delete c.returns; delete c.missingSince;
+        if (c.souvenir) { delete c.souvenir; const x = gift(s, t); if (x) say(s, t, 'souvenir', { c, x }); }
       } else {
         say(s, t, 'lost', { c });
         s.totals.lost++;
         bury(s, c, t, 'lost');
       }
-    } else if (!inGrace(c, t) && roll(s) < B.missingChance * (1 + c.stress / 25) && canGoMissing(s)) {
+    } else if (!inGrace(c, t) && roll(s) < B.missingChance * by(c, 'missing') * (1 + c.stress / 25) && canGoMissing(s)) {
       say(s, t, 'missing', { c });
       goMissing(s, c, t);
     }
@@ -216,7 +225,7 @@ function flavour(s, t) {
 const events = (s, t) => happenings(s, t, { goMissing, canGoMissing });
 
 // Anything else that should happen by itself slots in here.
-export const SYSTEMS = [water, events, hunger, health, growth, hunting, wandering, firstWeek, nests, bonds, plants, tides, records, flavour];
+export const SYSTEMS = [water, events, hunger, health, growth, hunting, wandering, firstWeek, nests, bonds, dilemmas, story, plants, tides, records, flavour];
 
 /** Bring the reef up to `now`. Returns true if any time passed (so it needs saving). */
 export function advance(s, now) {

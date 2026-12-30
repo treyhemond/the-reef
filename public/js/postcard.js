@@ -81,7 +81,7 @@ export async function group({ creatures, title, note, view }) {
 }
 
 /** The day's news. `wanted` is [heading, detail] while a group event needs people. */
-export async function news({ lines, cast, date, wanted, note, view }) {
+export async function news({ lines, cast, date, wanted, note, view, title = 'Today at the reef' }) {
   await ready();
   const size = 40, step = size * 1.27, gap = 26, top = 560;
   const ruler = canvas(1, 1)[1]; ruler.font = `400 ${size}px ${TYPE}`;
@@ -96,7 +96,7 @@ export async function news({ lines, cast, date, wanted, note, view }) {
   label(x, 'The Reef', W / 2, 62);
   box(x, 60, top, W - 120, H - top - 50, PANEL);
   x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-  x.fillStyle = BONE; x.font = `700 84px ${SIGN}`; x.fillText('Today at the reef', 112, top + 92);
+  x.fillStyle = BONE; fit(x, title, W - 230, 84, 700, SIGN); x.fillText(title, 112, top + 92);
   x.fillStyle = SOFT; x.font = `500 42px ${SIGN}`; x.fillText(date, 112, top + 142);
   let y = top + 170; x.fillStyle = BONE; x.font = `400 ${size}px ${TYPE}`;
   for (const l of items) { for (const t of l) { y += step; x.fillText(t, 112, y); } y += gap; }

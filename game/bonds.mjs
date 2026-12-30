@@ -3,6 +3,7 @@
 import { BALANCE as B } from './balance.mjs';
 import { say } from './log.mjs';
 import { HOUR, DAY, clamp, roll, pick } from './util.mjs';
+import { by as rate, lean } from './traits.mjs';
 
 const around = (s) => s.creatures.filter((c) => c.status === 'alive');
 export const byId = (s, id) => (id ? s.creatures.find((c) => c.id === id) : undefined);
@@ -30,7 +31,7 @@ export function befriend(s, a, b, t) {
 export function bonds(s, t) {
   const living = around(s);
   for (const c of living) {
-    if (byId(s, c.friend)?.status === 'alive') c.stress = clamp(c.stress - B.friendCalm);
+    if (byId(s, c.friend)?.status === 'alive') c.stress = clamp(c.stress - B.friendCalm * rate(c, 'friendCalm'));
     if (c.grudge && t - c.grudge.at > B.grudgeDays * DAY) { const d = byId(s, c.grudge.id); delete c.grudge; if (d) say(s, t, 'forgave', { c, d }); }
   }
   if (living.length < 4) return;
@@ -38,9 +39,9 @@ export function bonds(s, t) {
   if (r < B.friendChance) {
     const single = living.filter((c) => !byId(s, c.friend) && t - c.bornAt > B.graceHours * HOUR);
     if (single.length < 2 || (living.length - single.length) / living.length >= B.friendShare) return;
-    const a = pick(s, single); befriend(s, a, pick(s, single.filter((c) => c !== a)), t);
+    const a = lean(s, single, 'gentle'); befriend(s, a, pick(s, single.filter((c) => c !== a)), t);
   } else if (r < B.friendChance + B.grudgeChance) {
-    const c = pick(s, living); if (c.grudge) return;
+    const c = lean(s, living, 'grumpy'); if (c.grudge) return;
     const d = pick(s, living.filter((o) => o !== c && o.id !== c.friend)); if (!d) return;
     c.grudge = { id: d.id, at: t }; say(s, t, 'grudge', { c, d });
   } else if (r < B.friendChance + B.grudgeChance + B.spatChance) {

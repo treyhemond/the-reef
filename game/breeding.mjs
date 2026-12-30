@@ -2,6 +2,7 @@
 import { BALANCE as B } from './balance.mjs';
 import { say, fullName } from './log.mjs';
 import { note } from './guide.mjs';
+import { traitFor } from './traits.mjs';
 import { HOUR, clamp, roll, between, pick } from './util.mjs';
 import { SPECIES, TONES, LIMITS, bodyOf, article } from '../public/js/shared/parts.js';
 
@@ -48,7 +49,7 @@ export function nests(s, t) {
     for (let i = 0; i < count; i++) {
       const { genes, odd } = mixGenes(s, a.genes, b.genes);
       const c = {
-        id: `c${(s.nextId++).toString(36)}`, owner: n.by, name: i ? blendNames(b.name, a.name) : blendNames(a.name, b.name), plaque: '', genes, unnamed: true, odd,
+        id: `c${(s.nextId++).toString(36)}`, owner: n.by, name: i ? blendNames(b.name, a.name) : blendNames(a.name, b.name), plaque: '', genes, trait: traitFor(s, [a, b]), unnamed: true, odd,
         parents: [a, b].map((p) => ({ id: p.id, owner: p.owner, text: fullName(s, p) })),
         status: 'alive', bornAt: t, size: B.startSize, hunger: B.startHunger, health: 100, stress: 0,
         metabolism: +clamp((a.metabolism + b.metabolism) / 2 + (roll(s) - 0.5) * 0.2, 0.75, 1.3).toFixed(3),

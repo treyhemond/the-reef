@@ -122,6 +122,45 @@ export const BALANCE = {
   firstGroupGapHours: 24,    // ...at least this long after the last...
   firstGroupVisitWithinHours: 24, // ...and only if somebody has been in this recently, so never for one visit and gone
 
+  // ---- Personalities ---------------------------------------------------
+  // Multipliers. Anything not listed is 1.
+  traits: {
+    greedy: { hunger: 1.12, growth: 1.3 },
+    clingy: { friendCalm: 2.5, calm: 0.7 },
+    escape: { missing: 2.5 },
+    thief: { hunger: 0.92 },
+    grumpy: {},                // picked more often for grudges, see traitLean
+    dramatic: { calm: 0.6 },
+    brave: { calm: 1.8, prey: 0.5 },   // prey: chance of ending up on the menu at all
+    gentle: { bite: 15 },      // added to the hunger it hunts at. Also leans towards friendships
+  },
+  traitInherit: 0.6,
+  traitLean: 0.5,
+  escapeReturns: 0.96,         // the escape artist's version of returnChance
+
+  // ---- Dilemmas --------------------------------------------------------
+  askFirstHours: 20,           // after joining
+  askGapHours: 44,             // after the last one...
+  askChance: 0.08,             // ...then this chance per hour
+  askActiveDays: 3,            // only for people who are around
+  askHours: 72,                // to answer, before it decides for itself
+  askMinAgeHours: 12,
+  askNoRepeat: 4,              // the last few don't come up again
+  askAway: [10, 30],
+  deedsKept: 3,
+
+  // ---- Chapters ---------------------------------------------------------
+  chapterAfterHours: 24,       // a new reef gets a day to itself first
+  chapterMinDays: 20,          // with less of the month left than this, it runs through the next one too
+  chapterRestDays: 7,          // finish early and the next one starts this soon
+  chapterActiveDays: 14,
+  chapterBase: 15,             // goal = base + this much per recently active player
+  chapterPerPlayer: 30,
+  chapterMin: 40,
+  chapterMax: 330,
+  chapterAnswer: 2,            // for settling a dilemma. Actions are worth 1, or 3 if they're what's needed
+  perks: { plankton: 0.6, murk: -0.1, shelter: 0.1, visitors: 1.5, returns: 0.1, calm: 0.2 },
+
   // ---- Free things, no action needed -----------------------------------
   shellsPerDay: 3,           // buried for each player, new at midnight Eastern
   bottlesPerDay: 1,

@@ -5,6 +5,10 @@ import { alive, newId, inGrace, goMissing, canGoMissing } from './sim.mjs';
 import { EVENTS, helpWith } from './events.mjs';
 import { nestOf, notInTheMood } from './breeding.mjs';
 import { byId } from './bonds.mjs';
+import { traitFor } from './traits.mjs';
+import { contribute, story, storyView } from './chapters.mjs';
+import { answer, askView } from './dilemmas.mjs';
+import { traitOf } from '../public/js/shared/story.js';
 import { note, isUnlocked, shellsFor, dig, cork, guideView } from './guide.mjs';
 import { HOUR, DAY, GameError, clamp, roll, between, pick, dayKey, nextMidnight, countWord } from './util.mjs';
 import {
@@ -50,7 +54,7 @@ const ACTIONS = {
     const name = cleanText(input.name, LIMITS.creatureName);
     if (!name) throw new GameError('no-name', 'It needs a name. Otherwise what will the obituary say?');
     const c = {
-      id: newId(s, 'c'), owner: player.id, name, plaque: cleanText(input.plaque, LIMITS.plaque), genes,
+      id: newId(s, 'c'), owner: player.id, name, plaque: cleanText(input.plaque, LIMITS.plaque), genes, trait: traitFor(s),
       parents: null,
       status: 'alive', bornAt: now, size: B.startSize, hunger: B.startHunger, health: 100, stress: 0,
       metabolism: +between(s, [0.8, 1.25]).toFixed(3), lifespan: +between(s, B.lifespanDays).toFixed(2), meals: [],
@@ -60,7 +64,7 @@ const ACTIONS = {
     day.release++;
     say(s, now, 'release', { c, player, x: bodyOf(genes).noun, actor: player.id });
     const first = note(s, c, now);
-    return { creature: c.id, message: `${name} is in the water. ${first ? `The reef’s first ${bodyOf(genes).noun}. It’s in the field guide.` : 'Good luck to it.'}` };
+    return { creature: c.id, message: `${name} is in the water. ${first ? `The reef’s first ${bodyOf(genes).noun}. It’s in the field guide.` : 'Good luck to it.'} It seems ${traitOf(c.trait).label.toLowerCase()}.` };
   },
 
   feed(s, player, now) {
@@ -182,6 +186,7 @@ export function act(s, player, now, input) {
   const day = today(player, now);
   if (day.used >= B.actionsPerDay) throw new GameError('no-actions', 'That’s everything for today. The reef resumes disappointing you at midnight Eastern.');
   const result = { type: input.type, ...ACTIONS[input.type](s, player, now, input) };
+  result.story = contribute(s, player, now, input.type);
   day.used++;
   player.activeAt = now;
   player.acts.push({ id: actId, result });
@@ -203,10 +208,11 @@ export function christen(s, player, now, input) {
   return { message: `${name} it is.` };
 }
 
-/** Free, daily, and neither costs an action: dig something up, or send a message. */
+/** Free, none of them costs an action: dig something up, send a message, settle a dilemma. */
 export const FREE = {
-  dig: (s, player, now, input) => dig(s, player, today(player, now), now, input),
+  dig: (s, player, now, input) => { const out = dig(s, player, today(player, now), now, input); if (!out.repeat) out.story = contribute(s, player, now, 'dig'); return out; },
   bottle: (s, player, now, input) => cork(s, player, today(player, now), now, input),
+  answer,
 };
 
 /** Record a visit and work out what this player missed. */
@@ -215,7 +221,7 @@ export function visit(s, player, now) {
   const newVisit = away > B.newVisitAfterMinutes * 60000;
   if (newVisit) { player.goneFrom = player.seen; player.awayMs = away; }
   const changed = newVisit || player.seen !== s.seq;
-  if (changed) { player.seen = s.seq; player.activeAt = now; }
+  if (changed) { player.activeAt = now; if (!s.chapter) story(s, now); player.seen = s.seq; } // a new chapter waits for somebody to walk in on it
   const gone = s.log.slice(-B.logKeep).filter((e) => e.seq > player.goneFrom && e.actor !== player.id);
   return { changed, gone, awayMs: player.awayMs ?? 0, visitId: player.goneFrom };
 }
@@ -235,9 +241,9 @@ export function viewFor(s, player, now, { preview = false } = {}) {
       releasesLeft: Math.max(0, releaseLimit(player, now) - day.release), mischiefLeft: Math.max(0, B.mischiefPerDay - day.mischief),
       breedsLeft: Math.max(0, B.breedsPerDay - (day.breed ?? 0)), helpsLeft: Math.max(0, B.helpsPerDay - (day.help ?? 0)),
       creatures: holding(s, player), maxCreatures: B.maxCreaturesPerPlayer,
-      resetAt: nextMidnight(now), shells: shellsFor(s, player, now), shellsHad: player.shells ?? {}, bottlesLeft: Math.max(0, B.bottlesPerDay - (day.bottle ?? 0)),
+      ask: askView(s, player), resetAt: nextMidnight(now), shells: shellsFor(s, player, now), shellsHad: player.shells ?? {}, bottlesLeft: Math.max(0, B.bottlesPerDay - (day.bottle ?? 0)),
     },
-    murk: r(s.murk), openedAt: s.born, totals: s.totals,
+    story: storyView(s), murk: r(s.murk), openedAt: s.born, totals: s.totals,
     players: Object.values(s.players).map(({ id, name }) => ({ id, name })),
     event: e && { id: e.id, kind: e.kind, at: e.at, endsAt: e.endsAt, need: e.need, done: e.done, x: e.x, helpers: Object.entries(e.helpers).map(([id, n]) => ({ id, n })) },
     creatures: s.creatures.map((c) => ({
@@ -245,7 +251,7 @@ export function viewFor(s, player, now, { preview = false } = {}) {
       size: +c.size.toFixed(3), hunger: r(c.hunger), health: Math.ceil(c.health), stress: r(c.stress), elder: !!c.elder, meals: c.meals,
       parents: c.parents?.map((p) => p.text) ?? null, unnamed: !!c.unnamed, noBreed: notInTheMood(s, c, now), seeing: partner(s, c.id),
       friend: byId(s, c.friend)?.id ?? null, grudge: grudgeView(s, c),
-      hat: c.hatUntil > now, shunned: c.shunnedUntil > now,
+      trait: c.trait, deeds: c.deeds ?? [], hat: c.hatUntil > now, shunned: c.shunnedUntil > now,
       offLimits: inGrace(c, now) ? 'new' : now - (c.pickedOnAt ?? -Infinity) < B.mischiefCooldownHours * HOUR ? 'cooldown' : null,
     })),
     plants: s.plants.map(({ id, kind, owner, x, z, at }) => ({ id, kind, owner, x, z, at })),

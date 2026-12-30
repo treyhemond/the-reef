@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world } from './helpers.mjs';
-import { advance, freshReef } from '../game/sim.mjs';
+import { VERSION, advance, freshReef } from '../game/sim.mjs';
 import { addPlayer, act } from '../game/rules.mjs';
 import { startEvent } from '../game/events.mjs';
 import { BALANCE as B } from '../game/balance.mjs';
@@ -71,7 +71,7 @@ test('a reef from before this opens, and nobody who already had an event is give
   const who = (s, name) => Object.values(s.players).find((p) => p.name === name);
   w.backend.edit((s) => { s.v = 5; for (const p of Object.values(s.players)) delete p.firsts; who(s, 'Ann').joinedAt -= HOUR; who(s, 'Bo').joinedAt += HOUR; });
   await w.join('Cy');
-  const s = w.backend.peek(); assert.equal(s.v, 6); assert.ok(who(s, 'Ann').firsts.group); assert.deepEqual(who(s, 'Bo').firsts, {}); assert.deepEqual(who(s, 'Cy').firsts, {});
+  const s = w.backend.peek(); assert.equal(s.v, VERSION); assert.ok(who(s, 'Ann').firsts.group); assert.deepEqual(who(s, 'Bo').firsts, {}); assert.deepEqual(who(s, 'Cy').firsts, {});
 });
 
 test('the news is the last day’s biggest, in order, without repeating itself', () => {

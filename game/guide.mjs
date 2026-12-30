@@ -4,6 +4,7 @@ import { BALANCE as B } from './balance.mjs';
 import { say } from './log.mjs';
 import { HOUR, DAY, GameError, roll, pick, dayKey, hash01, watched } from './util.mjs';
 import { cleanText, article } from '../public/js/shared/parts.js';
+import { STAGES } from '../public/js/shared/story.js';
 import { VISITORS, SHELLS, PRIZES, BOTTLE_MAX, unlocked } from '../public/js/shared/finds.js';
 
 export const isUnlocked = (s, prize) => unlocked(prize, Object.keys(s.guide).length, Object.keys(s.shells).length);
@@ -94,7 +95,7 @@ export function arrive(s, kind, t) {
 export function tides(s, t) {
   if (s.bottles.length) s.bottles = s.bottles.filter((b) => t - b.at < B.bottleDays * DAY);
   if (s.visitor) { if (t >= s.visitor.endsAt) { s.visitor = null; s.lastVisitorAt = t; } return; }
-  if (t - s.lastVisitorAt < B.visitorGapHours * HOUR || !watched(s, t, B.eventNeedsVisitWithinHours * HOUR) || roll(s) > B.visitorChance) return;
+  if (t - s.lastVisitorAt < B.visitorGapHours * HOUR || !watched(s, t, B.eventNeedsVisitWithinHours * HOUR) || roll(s) > B.visitorChance * ((s.landmarks.turtles ?? 0) >= STAGES ? B.perks.visitors : 1)) return;
   const m = Number(month.format(t)), around = VISITORS.filter((v) => v.months.includes(m) && v.id !== s.lastVisitorKind);
   const unseen = around.filter((v) => !s.sightings[v.id]);
   arrive(s, pick(s, unseen.length ? unseen : around).id, t);

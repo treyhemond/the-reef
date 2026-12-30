@@ -15,6 +15,11 @@ The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONT
 | Friendships and grudges | `game/bonds.mjs` |
 | Reef records | `game/records.mjs` |
 | A new player's first week | `game/firsts.mjs` |
+| Personalities (what each one changes) | `game/traits.mjs` |
+| Dilemmas: what an animal gets up to, and the two answers | `game/dilemmas.mjs` |
+| Monthly chapters: the goal, who helped, how it ends | `game/chapters.mjs` |
+| Names and wording of personalities and chapters | `public/js/shared/story.js` |
+| Drawings of what chapters leave behind | `public/js/landmarks.js` |
 | Field guide, shells, bottles, rare visitors (rules) | `game/guide.mjs` |
 | Visitors and their seasons, shell odds, prizes | `public/js/shared/finds.js` |
 | Drawings of visitors, shells, bottles, prizes | `public/js/finds-art.js` |
@@ -38,7 +43,8 @@ The reef itself is invite only, but the code is open: see [CONTRIBUTING.md](CONT
 - `node scripts/seed.mjs demo storm nest` makes a local reef full of grown residents (options: `storm`, `bloom`, `egg`, `nest`,
   `baby`, `life`, `bottle`, or a visitor such as `rightwhale`); play it with `REEF=demo`. Players Trey, Sam and Jo, PIN 1234
 - `npm test` checks everything in `test/` (rules, days passing, the log, players, races, new features) in about 5 seconds
-- `npm run balance` simulates months of play and prints what the numbers do
+- `npm run balance` simulates months of play and prints what the numbers do. To run it in two halves side by side:
+  `npm run balance -- 60 1/2` and `npm run balance -- 60 2/2`
 - `npm run hammer -- <preview url>` races real requests at a preview, inside its own `hammer` test tank (refuses the live site)
 - `npm run admin -- <site url> players | reset-pin "Sam" | remove-creature <id> | bottles | remove-bottle <id>`
 - `npm run admin -- <site url> save | snapshot | snapshots | restore <name or file>`: see "Copies of the reef"
@@ -91,6 +97,24 @@ season. It touches nothing, and only counts if somebody was there to see it.
 Three things are certain instead of left to chance: the first thing they dig up is new to the reef, one of their
 animals goes missing and comes back, and there is a group event if they haven't seen one. Never a hurricane, and
 nothing starts unless somebody has visited in the last day. Numbers are in `game/balance.mjs`.
+
+## Personalities and dilemmas
+Every animal has one trait (greedy, clingy, grumpy and so on). It shifts a few odds, shows on the animal's card, and
+decides what trouble it gets into. Every few days one of a player's animals does something, and that player gets two
+choices. Answering is free. After three days without an answer, the animal decides for itself. No answer can kill an
+animal outright. What happened stays on its card (the last three), and on its gravestone.
+
+To add one, add an entry to `DILEMMAS` in `game/dilemmas.mjs` and its log lines in `game/lines.mjs`.
+
+## Monthly chapters
+One shared goal at a time, picked by the season. Ordinary actions count toward it, and the ones that suit the chapter
+count triple. The goal is sized to how many people have played in the last two weeks. It comes down if people drift
+off, but never finishes by itself. A chapter that starts late in a month runs through the next one too.
+Finishing leaves a landmark (or a manatee) in the tank for good, with a small permanent effect. An unfinished chapter
+keeps the stage it reached. Then comes a recap, and after a week's rest the next one starts. Everything is under
+Story in the reef book.
+
+To add one, add an entry to `CHAPTERS` in `public/js/shared/story.js` and a drawing in `public/js/landmarks.js`.
 
 ## Group events
 The turns needed depend on how many people were active in the last three days. If some drift off, the number comes
