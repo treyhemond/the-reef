@@ -5,6 +5,12 @@ import { randomGenes } from '../public/js/shared/parts.js';
 
 const base = process.argv[2]?.replace(/\/$/, '');
 if (!base) throw new Error('Give me a preview URL.');
+let parsed;
+try { parsed = new URL(base); } catch { throw new Error(`Invalid URL: ${base}`); }
+const { host, hostname } = parsed;
+const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+const isPreview = host.includes('--') && hostname !== 'treys-reef.netlify.app';
+if (!isLocal && !isPreview) throw new Error(`Refusing to run against non-preview host: ${host}`);
 const key = readFileSync(new URL('../.env', import.meta.url), 'utf8').match(/^REEF_KEY=(.+)$/m)[1].trim();
 const call = async (method, path, body, token) => {
   const t = performance.now();

@@ -23,8 +23,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
  * env: { key, secret, adminKey, live } - `live` is true only on the published site.
  * On anything else a test panel can skip time; on the live site that code is unreachable.
  */
-export function createApi({ backend, env, realNow = Date.now }) {
-  const hashPin = (pin, salt) => scryptSync(`${pin}:${env.secret}`, salt, 32, { N: 4096 }).toString('base64url');
+export function createApi({ backend, env, realNow = Date.now, scryptN = 4096 }) {
+  const hashPin = (pin, salt) => scryptSync(`${pin}:${env.secret}`, salt, 32, { N: scryptN }).toString('base64url');
   const sign = (p) => createHmac('sha256', env.secret).update(`${env.scope}:${p.id}:${p.epoch}:${p.joinedAt}`).digest('base64url');
   const tokenFor = (p) => `${p.id}.${sign(p)}`;
   const create = () => freshReef(realNow(), randomBytes(4).readUInt32LE());

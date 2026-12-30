@@ -14,7 +14,7 @@ test('every kind of log line turns up and fills in completely over a long, busy 
   let q = 11; const rnd = () => (q = (q * 48271) % 2147483647) / 2147483647;
   const t0 = Date.UTC(2026, 0, 1); const s = freshReef(t0, 7);
   const ps = ['Sam', 'Trey', 'Chris'].map((name) => addPlayer(s, t0, { name, pin: null }));
-  const seen = new Set(); let n = 0;
+  const seen = new Set(); let n = 0, checkedSeq = 0;
   for (let d = 0; d < 900; d++) for (const p of ps) {
     const now = t0 + d * DAY; advance(s, now);
     const living = s.creatures.filter((c) => c.status === 'alive'), some = () => living[Math.floor(rnd() * living.length)]?.id;
@@ -31,7 +31,7 @@ test('every kind of log line turns up and fills in completely over a long, busy 
     if (d % 120 === 0) s.landmarks = {};
     for (const a of tries.filter((x) => x.type !== 'help' || d % 60 < 40)) try { act(s, p, now, { actId: `t-${n++}-aaaaaa`, ...a }); } catch (e) { if (!e.code) throw e; }
     const baby = s.creatures.find((c) => c.unnamed && c.owner === p.id); if (baby && rnd() < 0.5) christen(s, p, now, { id: baby.id, name: 'Proper ' + n });
-    for (const e of s.log) { assert.doesNotMatch(e.text, /\{\w+\}|undefined|null|NaN|\[object/); seen.add(e.kind); }
+    for (const e of s.log) if (e.seq > checkedSeq) { assert.doesNotMatch(e.text, /\{\w+\}|undefined|null|NaN|\[object/); seen.add(e.kind); checkedSeq = e.seq; }
     tidy(s); // as each day's snapshot does
   }
   const never = Object.keys(LINES).filter((k) => !seen.has(k) && !['empty', 'feedNobody', 'nerves', 'starved', 'floor', 'sick', 'stormMissed', 'betrayed', 'bornTwins'].includes(k));

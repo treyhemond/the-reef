@@ -31,7 +31,17 @@ export class GameError extends Error {
 const easternDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
 });
-export const dayKey = (ms) => easternDay.format(new Date(ms));
+const dayCache = new Map();
+export function dayKey(ms) {
+  const h = Math.floor(ms / HOUR);
+  let k = dayCache.get(h);
+  if (k === undefined) {
+    if (dayCache.size > 5000) dayCache.clear();
+    k = easternDay.format(new Date(h * HOUR));
+    dayCache.set(h, k);
+  }
+  return k;
+}
 
 // First instant of the next Eastern day. Bisects, so clock changes need no special case.
 export function nextMidnight(ms) {

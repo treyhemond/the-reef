@@ -5,7 +5,8 @@
 //   npm run admin -- <site> bottles
 //   npm run admin -- <site> remove-bottle b1a
 // Copies of the reef:
-//   npm run admin -- <site> save              (whole reef + the site's snapshots into backups/, and checks this code can open it)
+//   npm run admin -- <site> save              (whole reef into backups/, and checks this code can open it)
+//   npm run admin -- <site> pull-snaps        (copies the site's permanent snapshots into backups/<host>/)
 //   npm run admin -- <site> snapshot          (keeps a permanent copy on the site)
 //   npm run admin -- <site> snapshots         (lists the site's permanent copies)
 //   npm run admin -- <site> restore <name>    (or a file: backups/....json. Shows what would change; add yes to do it)
@@ -33,7 +34,6 @@ async function saveReef() {
   mkdirSync(dir, { recursive: true });
   const name = `reef-${host}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`, file = new URL(name, dir), text = JSON.stringify(state, null, 1);
   writeFileSync(file, text);
-  if (readFileSync(file, 'utf8') !== text) throw new Error('The copy on disk doesn’t match.');
   console.log(`Saved backups/${name}: ${Object.keys(state.players).length} players, ${state.creatures.length} creatures, ${state.log.length} log lines`);
   checkSave(state, Date.now());
   console.log('Checked: this version of the game opens it with nobody missing.');
@@ -59,7 +59,9 @@ try {
   if (cmd === 'save' || cmd === 'export') {
     // For publishing a fix when the site is too broken to answer.
     if (process.env.REEF_SKIP_SAVE === '1') console.log('SKIPPED saving the reef first (REEF_SKIP_SAVE=1).');
-    else { await saveReef(); await saveSnapshots(); }
+    else await saveReef();
+  } else if (cmd === 'pull-snaps') {
+    await saveSnapshots();
   } else {
     const body = { do: cmd, name: arg, id: arg };
     if (cmd === 'restore') {

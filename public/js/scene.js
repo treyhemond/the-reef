@@ -707,8 +707,10 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     ctx.save(); ctx.globalAlpha = 0.15 * Math.sin(Math.min(1, d / 440, (W + 360 - d) / 440) * Math.PI / 2) ** 2;
     ctx.translate(x, 809); ctx.scale(shadow.way, 1); ctx.drawImage(shadow.img, -174, -74, 348, 148); ctx.restore();
   }
+  const awake = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && new URLSearchParams(location.search).has('awake');
+  const nextFrame = (fn) => (awake ? setTimeout(() => fn(performance.now()), 16) : requestAnimationFrame(fn));
   function tick(ms) {
-    raf = 0; if (reduced || document.hidden) { last = 0; return; }
+    raf = 0; if (reduced || (!awake && document.hidden)) { last = 0; return; }
     const raw = last ? (ms - last) / 1000 : 0.016, dt = Math.min(0.05, raw); last = ms; clock += dt; current = surge(clock);
     if (raw < 0.25) { slow = lerp(slow, raw, 0.05); strain = raw > 0.024 ? strain + raw : Math.max(0, strain - raw * 0.7); if (strain > 2 && dprCap > 1 && moving <= 0) { dprCap = fine > 1.5 ? 1.5 : 1; strain = 0; resize(true); } } // struggling phone: draw fewer pixels
     if (fade && (fade.t += dt / 0.9) >= 1) fade = null;
@@ -725,12 +727,12 @@ export function createScene(canvas, { onTap = () => {}, onNoise = () => {} } = {
     if (camGoal != null) { cam = lerp(cam, camGoal, Math.min(1, dt * camRate)); if (Math.abs(cam - camGoal) < 1) { camGoal = null; camRate = 5; } } else if (!drag && Math.abs(slide) > 12) { const was = cam + ox; pan(-slide * dt * k * Z, 0); slide = cam + ox === was ? 0 : slide * Math.exp(-dt * 6); moving = 0.3; } // let go and it settles quickly
     moving = Math.max(0, moving - dt);
     if (ghost && drag) { const px = drag.px, push = px < 54 ? -1 : px > vw - 54 ? 1 : 0; if (push) { cam = clamp(cam + push * 420 * dt, 0, maxCam()); carry(px); } }
-    sharpness(); draw(); raf ||= requestAnimationFrame(tick); // resize() above may have booked the next frame already: never run two loops
+    sharpness(); draw(); raf ||= nextFrame(tick); // resize() above may have booked the next frame already: never run two loops
   }
   function redraw() {
     if (!far || !reef) return;
     if (raf) return;
-    if (reduced) raf = requestAnimationFrame(() => { raf = 0; draw(); }); else { last = 0; raf = requestAnimationFrame(tick); }
+    if (reduced) raf = nextFrame(() => { raf = 0; draw(); }); else { last = 0; raf = nextFrame(tick); }
   }
   const puff = (x, y, n) => { if (!reduced) for (let i = 0; i < n; i++) bubbles.push({ x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 40, r: 2 + Math.random() * 8, v: 60 + Math.random() * 90 }); };
 

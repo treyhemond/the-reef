@@ -1,4 +1,4 @@
-// Local game with a throwaway reef in .dev-data (never touches Netlify). `npm run dev`
+// Local game with a throwaway reef in .dev-data (never touches Netlify). `npm run dev` or `npm run dev -- demo`
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -8,8 +8,9 @@ import { createApi } from '../game/api.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.PORT ?? 8787);
-const file = join(root, '.dev-data', `${process.env.REEF ?? 'reef'}.json`);
-const kept = join(root, '.dev-data', `${process.env.REEF ?? 'reef'}-kept`);
+const reefName = process.argv[2] ?? process.env.REEF ?? 'reef';
+const file = join(root, '.dev-data', `${reefName}.json`);
+const kept = join(root, '.dev-data', `${reefName}-kept`);
 await mkdir(join(root, '.dev-data'), { recursive: true });
 let text = existsSync(file) ? readFileSync(file, 'utf8') : null, version = 1;
 const backend = {
