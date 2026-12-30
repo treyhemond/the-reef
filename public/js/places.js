@@ -125,6 +125,7 @@ function ship(x, at, y, s, color, dark, tilt) {
 export const PLACES = [
   {
     id: 'mangrove', label: 'Mangroves', where: 'Tampa Bay', about: 'Roots, tannin, and somebody’s lost bobber.',
+    motes: { count: 21, sink: 4, color: '#edb665', leafEvery: 10 },
     day: { water: ['#3f9a86', '#175c5f', '#0a2b35'], haze: '#23706e', shape: '#0f464c', sand: ['#6b6049', '#544a3a', '#29251f'], rock: '#38483f', rockLit: '#6d8066', beam: '214,250,200', beamA: 0.3 },
     school: ['#0e4249', 22], grass: ['#1f6a4b', '#2f8557', 74],
     far({ x, w, top, L }) {
@@ -143,6 +144,7 @@ export const PLACES = [
   },
   {
     id: 'spring', label: 'Spring', where: 'Weeki Wachee', about: 'Seventy-four degrees all year. No mermaids on duty.',
+    motes: { count: 13, sink: 0, kind: 'sparkle' },
     day: { water: ['#74d3dc', '#2489a8', '#0c4562'], haze: '#3a9dbb', shape: '#1b6782', sand: ['#a8a98f', '#83887a', '#3d4a4c'], rock: '#5c6f70', rockLit: '#a3b5aa', beam: '225,252,255', beamA: 0.42 },
     school: ['#1b6782', 14], grass: ['#2f7d52', '#4da063', 96], vent: true,
     far({ x, w, L }) {
@@ -166,6 +168,7 @@ export const PLACES = [
   },
   {
     id: 'keys', label: 'Coral reef', where: 'Key Largo', about: 'The good neighborhood. Everything here is either beautiful or poisonous.',
+    motes: { count: 26, sink: 0, kind: 'plankton' },
     day: { water: ['#4fb9dd', '#1b6dac', '#0c2f66'], haze: '#2c80bd', shape: '#174f8a', sand: ['#a3917c', '#7d7068', '#35374a'], rock: '#4c4a63', rockLit: '#8c809a', beam: '220,246,255', beamA: 0.34 },
     school: ['#ffd25e', 26], grass: ['#7d4f9c', '#a3659f', 40],
     far({ x, w, L }) { ridge(x, w, 600, 56, 'k1', mix(L.shape, L.haze, 0.72)); ridge(x, w, 660, 46, 'k2', mix(L.shape, L.haze, 0.45)); },
@@ -183,6 +186,7 @@ export const PLACES = [
   },
   {
     id: 'wreck', label: 'Shipwreck', where: 'off Pensacola', about: 'Sunk on purpose, for the fish. The fish were not consulted.',
+    motes: { count: 22, sink: 6, color: '#c9e0d8' },
     day: { water: ['#4a93a0', '#1c5468', '#091f2e'], haze: '#2a6c80', shape: '#0f3a4a', sand: ['#77705c', '#5b574b', '#26292b'], rock: '#53413a', rockLit: '#a06a4a', beam: '205,240,245', beamA: 0.26 },
     school: ['#0f3a4a', 30], grass: ['#355f58', '#4a7a68', 22], vent: true,
     far({ x, w, L }) { ship(x, w * 0.55, 742, Math.min(1.12, w / 1240), mix(L.shape, L.haze, 0.52), mix(L.shape, L.haze, 0.05), -0.055); ridge(x, w, 716, 20, 'w1', mix(L.shape, L.haze, 0.3)); },
@@ -207,6 +211,7 @@ export const PLACES = [
   },
   {
     id: 'swamp', label: 'Cypress swamp', where: 'Big Cypress', about: 'The water is tea. Do not drink the tea.',
+    motes: { count: 12, sink: 5, leafEvery: 1 },
     day: { water: ['#d09a3a', '#6f4c1f', '#1f1710'], haze: '#8a6226', shape: '#3a2814', sand: ['#4d3d28', '#3a2f21', '#1b1712'], rock: '#241a11', rockLit: '#6a4a27', beam: '255,222,140', beamA: 0.34 },
     school: ['#3a2814', 12], grass: ['#4f5a24', '#6c7430', 44],
     far({ x, w, top, L }) { for (let i = 0; i < 11; i++) cypress(x, w * (0.02 + i * 0.098) + (hash(`cf${i}`) - 0.5) * 40, 30 + hash(`cw${i}`) * 18, top, 780, mix(L.shape, L.haze, 0.78 - (i % 3) * 0.16), `cf${i}`); },
@@ -224,6 +229,7 @@ export const PLACES = [
   },
   {
     id: 'pier', label: 'Under the pier', where: 'Clearwater', about: 'Rent is free. Things fall from above. Mostly bait.',
+    motes: { count: 19, sink: 10, color: '#f8dda3' },
     day: { water: ['#6cc0ae', '#24747a', '#0b2f3c'], haze: '#358a8b', shape: '#12484f', sand: ['#b09a74', '#8a7a60', '#3a3832'], rock: '#4b5552', rockLit: '#8a978a', beam: '255,250,215', beamA: 0.5 },
     school: ['#d7efe2', 24], grass: ['#2f6b4d', '#458258', 16], slats: true,
     far({ x, w, top, L }) { for (let r = 0; r < 3; r++) for (let i = 0; i < 9 - r; i++) piling(x, w * (0.04 + r * 0.03 + i * (0.118 + r * 0.012)), 17 + r * 7, top, 790, mix(L.shape, L.haze, 0.8 - r * 0.2), `pf${r}${i}`, false, L); deck(x, w, top, 30, mix(L.shape, INK, 0.2)); },
